@@ -6,6 +6,7 @@ Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra sj�
 - **Speltimer** (20 min från början) som kan gälla alla i samtalet
 - **Klocka** och **speltid** sedan programmet startade
 - **Chatt** som sparas på varje dator och synkas, med **skärmbilder och videoklipp**
+- **AI-kompis** via Ollama (`app/bot.js`): @namn, /utmaning, /quiz, /lagnamn, /smeknamn, kommentar när timern tar slut, valbar personlighet
 - **Automatiska uppdateringar** från GitHub Releases (kontrolleras med SHA-256)
 - **Röstinspelning** till WAV, bara din röst eller alla, att lägga ovanpå filmer
 

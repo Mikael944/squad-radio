@@ -19,6 +19,7 @@ const { WebSocketServer } = require('ws');
 
 const VERSION = require('../package.json').version;
 const { createUpdater } = require('./updater');
+const { createBot, TONE_NAMES } = require('./bot');
 const PORT = Number(process.env.LT_PORT || 47800); // appens port (TCP)
 const DISCOVERY_PORT = Number(process.env.LT_DISCOVERY_PORT || 47801); // hitta varandra (UDP)
 const BEACON_MS = 2000;
@@ -75,12 +76,49 @@ function loadUi() {
 }
 
 // ---------- Lite hjälp ----------
+// ---------- Inställningar (sparas på datorn) ----------
+const settingsFile = path.join(dataDir, 'installningar.json');
+const DEFAULT_SETTINGS = {
+  profile: { name: '', avatar: '' },
+  timer: { minutes: 20, sync: true },
+  rec: { mine: true, all: false },
+  ai: { enabled: false, host: 'http://localhost:11434', model: '', tone: 'rolig', botName: 'Robo', commentator: true, answerMentions: true },
+};
+function sanitizeSettings(raw, base) {
+  const r = raw || {}, b = base || DEFAULT_SETTINGS, out = JSON.parse(JSON.stringify(b));
+  if (r.profile) {
+    if (typeof r.profile.name === 'string') out.profile.name = clip(r.profile.name, 24).trim();
+    if (typeof r.profile.avatar === 'string') out.profile.avatar = clip(r.profile.avatar, 8);
+  }
+  if (r.timer) {
+    const m = Number(r.timer.minutes);
+    if (m >= 1 && m <= 360) out.timer.minutes = Math.round(m);
+    if (typeof r.timer.sync === 'boolean') out.timer.sync = r.timer.sync;
+  }
+  if (r.rec) for (const k of ['mine', 'all']) if (typeof r.rec[k] === 'boolean') out.rec[k] = r.rec[k];
+  if (r.ai) {
+    const a = r.ai;
+    for (const k of ['enabled', 'commentator', 'answerMentions']) if (typeof a[k] === 'boolean') out.ai[k] = a[k];
+    if (typeof a.host === 'string' && /^https?:\/\/[\w.\-\[\]:]+\/?$/.test(a.host.trim())) out.ai.host = a.host.trim().replace(/\/$/, '');
+    if (typeof a.model === 'string') out.ai.model = clip(a.model, 100).trim();
+    if (typeof a.tone === 'string' && TONE_NAMES[a.tone]) out.ai.tone = a.tone;
+    if (typeof a.botName === 'string' && /^[\p{L}\p{N}_-]{1,16}$/u.test(a.botName.trim())) out.ai.botName = a.botName.trim();
+  }
+  return out;
+}
+let settings = DEFAULT_SETTINGS;
+try { settings = sanitizeSettings(JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { settings = sanitizeSettings({}); }
+function saveSettings() {
+  try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch (e) { log('Kunde inte spara inställningar:', e.message); }
+}
+
 const me = {
   id: crypto.randomBytes(6).toString('hex'),
-  name: '',
-  avatar: '',
+  name: settings.profile.name,
+  avatar: settings.profile.avatar,
   busy: false,
 };
+const aiOn = () => settings.ai.enabled && !!settings.ai.model;
 
 function lanAddresses() {
   const out = [];
@@ -129,19 +167,22 @@ function upsertPeer(info, ip, manual) {
     name: clip(info.name, 24),
     avatar: clip(info.avatar, 8),
     busy: !!info.busy,
+    ai: !!info.ai,
+    botName: clip(info.bn, 16),
     ip: cleanIp(ip),
     port: Number(info.port) || PORT,
     lastSeen: Date.now(),
     manual: manual || (old && old.manual) || false,
   };
-  const changed = !old || old.name !== p.name || old.avatar !== p.avatar || old.busy !== p.busy || old.ip !== p.ip || old.port !== p.port;
+  const changed = !old || old.name !== p.name || old.avatar !== p.avatar || old.busy !== p.busy || old.ip !== p.ip
+    || old.port !== p.port || old.ai !== p.ai || old.botName !== p.botName;
   peers.set(p.id, p);
   if (changed) pushPeers();
   if (!old) pullChat(p); // ny dator: hämta det vi har missat i chatten
 }
 
 function beaconPayload() {
-  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT };
+  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT, ai: aiOn(), bn: settings.ai.botName };
 }
 
 // UDP: ropa ut oss och lyssna efter andra
@@ -212,7 +253,47 @@ function notifyUi(m) {
 function peerList() {
   return [...peers.values()].map(({ id, name, avatar, busy, ip, manual }) => ({ id, name, avatar, busy, ip, manual }));
 }
-function pushPeers() { notifyUi({ type: 'peers', peers: peerList() }); }
+function pushPeers() { notifyUi({ type: 'peers', peers: peerList() }); pushBot(); }
+
+// ---------- AI-kompis ----------
+// Bot-värd = den dator med AI påslaget som har lägst id. Alla andra låter bli att svara.
+function botLeader() {
+  let best = aiOn() ? { id: me.id, name: me.name, botName: settings.ai.botName, self: true } : null;
+  for (const p of peers.values()) if (p.ai && (!best || p.id < best.id)) best = { ...p, self: false };
+  return best;
+}
+const isBotLeader = () => { const l = botLeader(); return !!(l && l.self); };
+let lastBotStatus = '';
+function pushBot() {
+  const l = botLeader();
+  const st = { type: 'bot', available: !!l, isMe: !!(l && l.self), hostName: l ? l.name : '', botName: l ? (l.botName || 'Robo') : '' };
+  const key = JSON.stringify(st);
+  if (key === lastBotStatus) return;
+  lastBotStatus = key;
+  notifyUi(st);
+}
+const bot = createBot({
+  getSettings: () => settings,
+  getPlayers: () => [me.name, ...[...peers.values()].map((p) => p.name)].filter(Boolean),
+  post: (text) => postBotMessage(text),
+  log,
+});
+function postBotMessage(text) {
+  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: settings.ai.botName, avatar: '🤖', text, bot: true });
+  mergeChat([m]);
+  notifyUi({ type: 'chat', msg: forUi(m) });
+  for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
+}
+function maybeBot(m) {
+  if (!isBotLeader() || m.bot || Date.now() - m.ts > 120000) return;
+  try { bot.onChat(m, chat); } catch (e) { log('Botfel:', e.message); }
+}
+function timerDone(names, minutes) {
+  const l = botLeader();
+  if (!l) return;
+  if (l.self) return bot.onTimerDone(names, minutes);
+  postJson(l, '/api/bot-event', { type: 'timerDone', names, minutes });
+}
 
 // ---------- Chatt ----------
 // Varje dator sparar chatten själv. Nya meddelanden skickas till alla som är online,
@@ -268,6 +349,7 @@ function validChat(m) {
 function cleanChat(m) {
   const c = { id: clip(m.id, 32), ts: Math.round(m.ts), name: clip(m.name, 24), avatar: clip(m.avatar, 8), text: clip(m.text, 500) };
   if (validAtt(m.att)) c.att = { id: m.att.id, mime: m.att.mime, size: m.att.size, kind: MEDIA_TYPES[m.att.mime][1] };
+  if (m.bot === true) c.bot = true;
   return c;
 }
 // Till appfönstret: tala om vilka bilagor som finns här
@@ -336,6 +418,7 @@ function sendChat(text, att) {
   const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: me.name, avatar: me.avatar, text, att });
   mergeChat([m]);
   notifyUi({ type: 'chat', msg: forUi(m), mine: true });
+  setImmediate(() => maybeBot(m));
   for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
 }
 
@@ -391,7 +474,18 @@ const server = http.createServer((req, res) => {
       try {
         const { msg, from, port } = JSON.parse(buf.toString('utf8'));
         const source = (from && peers.get(from)) || { ip: cleanIp(req.socket.remoteAddress), port: Number(port) || PORT };
-        for (const m of mergeChat([msg], source)) notifyUi({ type: 'chat', msg: forUi(m) });
+        for (const m of mergeChat([msg], source)) { notifyUi({ type: 'chat', msg: forUi(m) }); maybeBot(m); }
+      } catch { /* ignore */ }
+      json(res, 200, { ok: true });
+    });
+  }
+  if (url.pathname === '/api/bot-event' && req.method === 'POST') {
+    return readBody(req, 8 * 1024, (buf) => {
+      try {
+        const e = JSON.parse(buf.toString('utf8'));
+        if (e.type === 'timerDone' && isBotLeader()) {
+          bot.onTimerDone((Array.isArray(e.names) ? e.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(e.minutes) || 20);
+        }
       } catch { /* ignore */ }
       json(res, 200, { ok: true });
     });
@@ -509,11 +603,12 @@ wss.on('connection', (ws, req) => {
   uiSockets.add(ws);
   lastUi = Date.now();
   ws.send(JSON.stringify({
-    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady,
+    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady, settings, tones: TONE_NAMES,
     addresses: lanAddresses().map((a) => a.address), port: PORT,
   }));
   ws.send(JSON.stringify({ type: 'peers', peers: peerList() }));
   ws.send(JSON.stringify({ type: 'chatHistory', messages: chatForUi() }));
+  lastBotStatus = ''; pushBot();
 
   ws.on('message', (raw) => {
     let m;
@@ -523,12 +618,37 @@ wss.on('connection', (ws, req) => {
         const first = !me.name;
         me.name = clip(m.name, 24).trim();
         me.avatar = clip(m.avatar, 8);
+        if (me.name && (settings.profile.name !== me.name || settings.profile.avatar !== me.avatar)) {
+          settings.profile = { name: me.name, avatar: me.avatar };
+          saveSettings();
+        }
         sendBeacon();
         if (first) pollManual();
         break;
       }
       case 'chat':
         sendChat(m.text, m.att);
+        break;
+      case 'saveSettings': {
+        const before = JSON.stringify(settings.ai);
+        settings = sanitizeSettings(m.settings, settings);
+        saveSettings();
+        if (settings.profile.name) { me.name = settings.profile.name; me.avatar = settings.profile.avatar; }
+        if (JSON.stringify(settings.ai) !== before) sendBeacon();
+        notifyUi({ type: 'settings', settings });
+        pushBot();
+        break;
+      }
+      case 'aiModels':
+        bot.models().then((models) => ws.send(JSON.stringify({ type: 'aiModels', models })))
+          .catch((e) => ws.send(JSON.stringify({ type: 'aiModels', error: e.message })));
+        break;
+      case 'aiTest':
+        bot.test().then((text) => ws.send(JSON.stringify({ type: 'aiTest', ok: true, text })))
+          .catch((e) => ws.send(JSON.stringify({ type: 'aiTest', ok: false, error: e.message })));
+        break;
+      case 'timerDone':
+        timerDone((Array.isArray(m.names) ? m.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(m.minutes) || 20);
         break;
       case 'status':
         if (me.busy !== !!m.busy) { me.busy = !!m.busy; sendBeacon(); }

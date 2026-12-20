@@ -239,6 +239,30 @@
   #lightbox { cursor: zoom-out; }
   #lightbox img { max-width: 94vw; max-height: 92vh; box-shadow: 0 0 40px rgba(0, 240, 255, .4); }
 
+  /* ---------- Inställningar och bot ---------- */
+  .gearCard { cursor: pointer; font-size: 26px; padding: 10px 16px !important; align-items: center; }
+  .gearCard:hover { border-color: var(--cyan); color: var(--cyan); }
+  .overlay.settings .box { width: min(620px, 94vw); max-height: 92vh; overflow-y: auto; text-align: left; }
+  .settings h2 { margin: 0 0 14px; font-size: 26px; font-weight: 900; font-style: italic; }
+  .settings h3 { margin: 22px 0 4px; font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: var(--cyan); }
+  .setRow { display: flex; align-items: center; gap: 12px; background: var(--panel2); padding: 10px 12px; }
+  .setRow > div { flex: 1; } .setRow small { display: block; color: var(--dim); }
+  .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--lime); }
+  .fld { display: block; margin: 10px 0; font-size: 13px; color: var(--dim); letter-spacing: .05em; }
+  .fld input, .fld select { margin-top: 4px; }
+  .fld select { font: inherit; width: 100%; padding: 11px 12px; color: var(--text); background: #0d0c2a; border: 2px solid var(--line); }
+  .row2 { display: flex; gap: 8px; align-items: center; }
+  .tones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tones button { clip-path: none; background: #1a1846; color: var(--text); font-size: 13px; padding: 7px 12px; border: 2px solid transparent; }
+  .tones button.sel { border-color: var(--lime); background: #1f3b2a; }
+  .aiResult { font-size: 13px; color: var(--dim); flex: 1; font-weight: 600; }
+  #aiFields.off { opacity: .45; pointer-events: none; }
+  .botMenu { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; padding: 8px; background: #0f2b3d; border: 1px solid var(--cyan); }
+  .botMenu button { font-size: 12px; padding: 6px 10px; clip-path: none; background: #153f57; color: var(--text); }
+  .cmsg.bot .txt { background: #0f2b3d; border-left-color: var(--cyan); }
+  .botChip { font-size: 10px; font-weight: 900; color: #0a0a20; background: var(--cyan); padding: 0 5px; margin-right: 6px; letter-spacing: .1em; }
+
   /* ---------- Overlays ---------- */
   .overlay {
     position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
@@ -286,6 +310,7 @@
       <div><small>NY VERSION</small><b class="num" id="updVer"></b></div>
       <button class="b-lime b-sm" id="updBtn">⬆ Uppdatera nu</button>
     </div>
+    <div class="panel gearCard" id="gearCard" title="Inställningar och AI-kompis">⚙</div>
     <div class="panel meCard" id="meCard" title="Byt namn eller figur">
       <div class="avatar" id="meAvatar" style="--size:40px"></div>
       <div><div class="nm" id="meName"></div><small><span class="connDot" id="connDot" style="display:inline-block;margin-right:6px"></span><span id="connText">Startar…</span></small></div>
@@ -381,8 +406,10 @@
         <button class="b-ghost b-sm" id="btnShot" title="Ta en skärmbild och skicka">📸 Skärmbild</button>
         <button class="b-ghost b-sm" id="btnClip" title="Spela in skärmen (max 60 sek) och skicka">🎬 Klipp</button>
         <button class="b-ghost b-sm" id="btnFile" title="Skicka en bild eller ett videoklipp">📎</button>
+        <button class="b-ghost b-sm hidden" id="btnBot" title="AI-kompisen">🤖</button>
         <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" class="hidden">
       </div>
+      <div class="botMenu hidden" id="botMenu"></div>
       <div class="emojiBar" id="emojiBar"></div>
       <div class="chatInput">
         <input type="text" id="chatInput" maxlength="300" placeholder="Skriv något…" autocomplete="off">
@@ -390,6 +417,38 @@
       </div>
       <div class="dropHint" id="dropHint">Släpp filen här 📥</div>
     </div>
+  </div>
+</div>
+
+<!-- Inställningar -->
+<div class="overlay settings hidden" id="settingsOv">
+  <div class="box panel">
+    <h2>⚙ Inställningar</h2>
+    <div class="setRow">
+      <div><b>Profil</b><small id="setProfile"></small></div>
+      <button class="b-ghost b-sm" id="setEditProfile">Byt namn eller figur</button>
+    </div>
+    <h3>🤖 AI-kompis (Ollama)</h3>
+    <p class="hint">Räcker att EN dator har AI-kompisen påslagen, den svarar åt alla i chatten.</p>
+    <label class="check"><input type="checkbox" id="aiEnabled"> Kör AI-kompisen från den här datorn</label>
+    <div id="aiFields">
+      <label class="fld">Adress till Ollama
+        <div class="row2"><input type="text" id="aiHost" placeholder="http://localhost:11434"><button class="b-ghost b-sm" id="aiFetch">Hämta modeller</button></div>
+      </label>
+      <label class="fld">Modell
+        <select id="aiModel"><option value="">– hämta modeller först –</option></select>
+      </label>
+      <label class="fld">Namn på AI-kompisen
+        <input type="text" id="aiName" maxlength="16" placeholder="Robo">
+      </label>
+      <div class="fld">Personlighet
+        <div class="tones" id="aiTones"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="aiMentions"> Svara när någon skriver @namn</label>
+      <label class="check"><input type="checkbox" id="aiCommentator"> Kommentera när speltimern tar slut</label>
+      <div class="row2" style="margin-top:10px"><button class="b-ghost b-sm" id="aiTest">🧪 Testa</button><span class="aiResult" id="aiResult"></span></div>
+    </div>
+    <div class="rowBtns" style="margin-top:18px"><button class="b-lime" id="setSave">💾 Spara</button><button class="b-ghost" id="setClose">Stäng</button></div>
   </div>
 </div>
 
@@ -460,6 +519,7 @@
   // call = { id, phase: 'in'|'incoming'|'joining', members: Map(id->{name,avatar}), invited: Map(id->{name,avatar,timer}),
   //          inviter, links: Map(id->link), stream, started, muted, buffered: [] }
   let call = null;
+  let settings = null, toneNames = {}, botStatus = { available: false }; // inställningar från programmet
 
   // ---------- Små hjälpare ----------
   const hue = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
@@ -519,6 +579,7 @@
         myId = m.id; info = m;
         $('connText').title = `Version ${m.version}`;
         if (m.update) showUpdate(m.update);
+        applySettings(m.settings, m.tones);
         $('myIp').textContent = m.addresses.length ? `Din IP: ${m.addresses.join(', ')}` : '';
         $('recDir').textContent = '';
         $('recDir').title = m.recDir;
@@ -532,6 +593,13 @@
       case 'msg': onPeerMsg(m.from, m.msg || {}); break;
       case 'chatHistory': chatMsgs = m.messages || []; renderChat(); if (m.newCount) chatPing(m.newCount); break;
       case 'chat': addChat(m.msg, m.mine); break;
+      case 'settings': settings = m.settings; break;
+      case 'bot': botStatus = m; renderBot(); break;
+      case 'aiModels': fillModels(m); break;
+      case 'aiTest':
+        $('aiTest').disabled = false;
+        $('aiResult').textContent = m.ok ? `✅ ${m.text}` : `❌ ${m.error}`;
+        break;
       case 'mediaReady': for (const c of chatMsgs) if (c.att && c.att.id === m.id) { c.att.ready = true; rerenderChatMsg(c); } break;
       case 'update': showUpdate(m.version); toast(`⬆ Version ${m.version} är nedladdad!`, 'var(--lime)'); break;
       case 'updating': toast('Uppdaterar… vänta några sekunder', 'var(--lime)'); $('updBtn').disabled = true; break;
@@ -1032,6 +1100,8 @@
   let alarmTimer = null;
   function timesUp() {
     timer.fired = true; timer.running = false; timer.remainingMs = 0;
+    const inCallNames = call && call.phase === 'in' ? [myName, ...[...call.members.values()].map((x) => x.name)] : [myName];
+    local({ type: 'timerDone', names: inCallNames, minutes: Math.round(timer.totalMs / 60000) });
     $('timesUp').classList.remove('hidden');
     const alarm = () => { for (let i = 0; i < 4; i++) beep([988, 1319], 0.12, 0.15, 'square', i * 0.18); };
     alarm(); clearInterval(alarmTimer);
@@ -1065,6 +1135,10 @@
     timer.totalMs = Math.max(60000, Math.min(6 * 3600000, ms));
     timer.remainingMs = timer.totalMs; timer.running = false; timer.fired = false;
     localStorage.setItem('lt-timer', String(timer.totalMs));
+    if (settings && settings.timer.minutes !== Math.round(timer.totalMs / 60000)) {
+      settings.timer.minutes = Math.round(timer.totalMs / 60000);
+      local({ type: 'saveSettings', settings: { timer: settings.timer } });
+    }
   }
   const saved = Number(localStorage.getItem('lt-timer'));
   if (saved) setTimerTotal(saved);
@@ -1132,7 +1206,13 @@
     $('syncBox').classList.toggle('hidden', !inCall);
     $('timerSyncTag').textContent = inCall && $('syncCheck').checked ? '⚡ SYNKAD MED SAMTALET' : '';
   }
-  $('syncCheck').addEventListener('change', renderSync);
+  $('syncCheck').addEventListener('change', () => {
+    renderSync();
+    if (settings) { settings.timer.sync = $('syncCheck').checked; local({ type: 'saveSettings', settings: { timer: settings.timer } }); }
+  });
+  for (const id of ['recMine', 'recAll']) $(id).addEventListener('change', () => {
+    if (settings) { settings.rec = { mine: $('recMine').checked, all: $('recAll').checked }; local({ type: 'saveSettings', settings: { rec: settings.rec } }); }
+  });
 
   // ---------- Inspelning ----------
   // Ljudet fångas med en AudioWorklet, görs om till 16-bitars PCM och skickas till programmet
@@ -1235,14 +1315,16 @@
   const fmtSize = (b) => b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
 
   function chatMsgEl(c) {
-    const mine = c.name === myName && c.avatar === myAvatar;
-    const row = el('div', 'cmsg' + (mine ? ' mine' : '') + (c.text && !c.att && isEmojiOnly(c.text) ? ' big' : ''));
+    const mine = !c.bot && c.name === myName && c.avatar === myAvatar;
+    const row = el('div', 'cmsg' + (mine ? ' mine' : '') + (c.bot ? ' bot' : '') + (c.text && !c.att && isEmojiOnly(c.text) ? ' big' : ''));
     row.dataset.id = c.id;
     row.style.setProperty('--hue', `hsl(${hue(c.name)} 90% 60%)`);
     const body = el('div', 'body');
     const meta = el('div', 'meta');
     const nm = el('b', '', c.name); nm.style.color = `hsl(${hue(c.name)} 90% 70%)`;
-    meta.append(nm, document.createTextNode(hm(c.ts)));
+    meta.append(nm);
+    if (c.bot) meta.append(el('span', 'botChip', 'AI'));
+    meta.append(document.createTextNode(hm(c.ts)));
     body.appendChild(meta);
     if (c.text) body.appendChild(el('div', 'txt', c.text));
     if (c.att) {
@@ -1310,10 +1392,10 @@
   function chatPing(n) {
     beep([1320, 1760], 0.07, 0.06, 'triangle');
     if (document.hidden) { unread += n; document.title = `(${unread}) Squad Radio`; }
-    $('chatTag').textContent = document.hidden ? `${unread} NYA` : '';
+    if (document.hidden) $('chatTag').textContent = `${unread} NYA`;
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { unread = 0; $('chatTag').textContent = ''; if (!call) document.title = 'Squad Radio'; }
+    if (!document.hidden) { unread = 0; renderBot(); if (!call) document.title = 'Squad Radio'; }
   });
 
   function sendText() {
@@ -1463,6 +1545,108 @@
   });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault()); // öppna inte filen i fönstret
+
+  // ---------- Inställningar ----------
+  function applySettings(st, tones) {
+    if (!st) return;
+    const first = !settings;
+    settings = st; toneNames = tones || toneNames;
+    if (!first) return;
+    // Profil sparad på datorn men inte i fönstret (t.ex. nytt fönster): använd den
+    if (!myName && st.profile.name) {
+      myName = st.profile.name; myAvatar = st.profile.avatar || myAvatar;
+      localStorage.setItem('lt-name', myName); localStorage.setItem('lt-avatar', myAvatar);
+      $('setup').classList.add('hidden'); ready = true; renderMe(); hello();
+    }
+    if (!timer.running && timer.remainingMs === timer.totalMs && st.timer.minutes * 60000 !== timer.totalMs) { setTimerTotal(st.timer.minutes * 60000); drawTimer(); }
+    $('syncCheck').checked = st.timer.sync;
+    $('recMine').checked = st.rec.mine; $('recAll').checked = st.rec.all;
+    renderSync();
+  }
+
+  let pickTone = 'rolig';
+  function openSettings() {
+    if (!settings) return;
+    const a = settings.ai;
+    $('setProfile').textContent = `${myAvatar} ${myName}`;
+    $('aiEnabled').checked = a.enabled;
+    $('aiHost').value = a.host;
+    $('aiName').value = a.botName;
+    $('aiMentions').checked = a.answerMentions;
+    $('aiCommentator').checked = a.commentator;
+    const sel = $('aiModel');
+    if (a.model && ![...sel.options].some((o) => o.value === a.model)) { const o = el('option', '', a.model); o.value = a.model; sel.appendChild(o); }
+    sel.value = a.model || '';
+    pickTone = a.tone;
+    const t = $('aiTones'); t.innerHTML = '';
+    for (const [k, v] of Object.entries(toneNames)) {
+      const b = el('button', k === pickTone ? 'sel' : '', v);
+      b.addEventListener('click', () => { pickTone = k; for (const x of t.children) x.classList.toggle('sel', x === b); clickSound(); });
+      t.appendChild(b);
+    }
+    $('aiResult').textContent = '';
+    $('aiFields').classList.toggle('off', !a.enabled);
+    $('settingsOv').classList.remove('hidden');
+  }
+  function collectAi() {
+    return {
+      enabled: $('aiEnabled').checked, host: $('aiHost').value.trim() || 'http://localhost:11434',
+      model: $('aiModel').value, tone: pickTone, botName: $('aiName').value.trim() || 'Robo',
+      answerMentions: $('aiMentions').checked, commentator: $('aiCommentator').checked,
+    };
+  }
+  function saveAi() { local({ type: 'saveSettings', settings: { ai: collectAi() } }); }
+  function fillModels(m) {
+    $('aiFetch').disabled = false;
+    if (m.error) { $('aiResult').textContent = `❌ ${m.error}`; return; }
+    const sel = $('aiModel'), cur = sel.value || (settings && settings.ai.model);
+    sel.innerHTML = '';
+    if (!m.models.length) { sel.appendChild(el('option', '', '– inga modeller hittades –')); return; }
+    for (const name of m.models) { const o = el('option', '', name); o.value = name; sel.appendChild(o); }
+    sel.value = m.models.includes(cur) ? cur : m.models[0];
+    $('aiResult').textContent = `✅ Hittade ${m.models.length} modell${m.models.length === 1 ? '' : 'er'}`;
+  }
+  $('gearCard').addEventListener('click', openSettings);
+  $('setEditProfile').addEventListener('click', () => { $('settingsOv').classList.add('hidden'); if (!call) openSetup(); });
+  $('aiEnabled').addEventListener('change', () => $('aiFields').classList.toggle('off', !$('aiEnabled').checked));
+  $('aiFetch').addEventListener('click', () => {
+    saveAi(); $('aiFetch').disabled = true; $('aiResult').textContent = 'Letar…';
+    setTimeout(() => local({ type: 'aiModels' }), 100);
+  });
+  $('aiTest').addEventListener('click', () => {
+    saveAi(); $('aiTest').disabled = true; $('aiResult').textContent = 'Tänker… 🤔';
+    setTimeout(() => local({ type: 'aiTest' }), 100);
+  });
+  $('setSave').addEventListener('click', () => {
+    const a = collectAi();
+    if (a.enabled && !a.model) { $('aiResult').textContent = 'Välj en modell först (Hämta modeller).'; return; }
+    saveAi(); $('settingsOv').classList.add('hidden'); toast('💾 Sparat!', 'var(--lime)');
+  });
+  $('setClose').addEventListener('click', () => $('settingsOv').classList.add('hidden'));
+
+  // ---------- AI-kompisen i chatten ----------
+  function renderBot() {
+    const b = botStatus;
+    $('btnBot').classList.toggle('hidden', !b.available);
+    if (!b.available) $('botMenu').classList.add('hidden');
+    $('chatTag').textContent = b.available ? `🤖 ${b.botName} ONLINE` : '';
+    $('chatTag').title = b.available ? `Körs på ${b.isMe ? 'den här datorn' : b.hostName + 's dator'}` : '';
+    const menu = $('botMenu'); menu.innerHTML = '';
+    const cmds = [
+      [`💬 Fråga ${b.botName}`, () => { $('chatInput').value = `@${b.botName} `; $('chatInput').focus(); }],
+      ['🎯 Utmaning', '/utmaning'], ['❓ Quiz', '/quiz'], ['🏆 Poäng', '/poäng'],
+      ['🏷 Lagnamn', '/lagnamn'], ['😎 Smeknamn', '/smeknamn'], ['❔ Hjälp', '/hjälp'],
+    ];
+    for (const [label, act] of cmds) {
+      const btn = el('button', '', label);
+      btn.addEventListener('click', () => {
+        $('botMenu').classList.add('hidden');
+        if (typeof act === 'function') act(); else if (ready) local({ type: 'chat', text: act });
+      });
+      menu.appendChild(btn);
+    }
+  }
+  $('btnBot').addEventListener('click', () => $('botMenu').classList.toggle('hidden'));
 
   // ---------- Notiser och skärmvakt ----------
   function notify(text) {
