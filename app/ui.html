@@ -144,14 +144,14 @@
 
   /* ---------- Timer ---------- */
   .timer { display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; overflow: hidden; }
-  .ringWrap { position: relative; width: min(44vh, 100%); aspect-ratio: 1; max-width: 500px; min-width: 200px; }
+  .ringWrap { position: relative; width: min(36vh, 100%); aspect-ratio: 1; max-width: 500px; min-width: 200px; }
   .ringWrap svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
   .ringBg { fill: none; stroke: #1d1a4a; stroke-width: 14; }
   .ringFg { fill: none; stroke: var(--cyan); stroke-width: 14; stroke-linecap: round;
     filter: drop-shadow(0 0 10px var(--cyan)); transition: stroke .3s; }
   .ticks line { stroke: #3a3590; stroke-width: 2; }
   .tCenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .tDigits { font-size: min(11vh, 112px); font-weight: 900; line-height: 1; color: #fff;
+  .tDigits { font-size: min(9.5vh, 112px); font-weight: 900; line-height: 1; color: #fff;
     text-shadow: 0 0 18px rgba(0, 240, 255, .8), 0 0 40px rgba(0, 240, 255, .4); }
   .tLabel { font-size: 14px; letter-spacing: .3em; font-weight: 900; color: var(--dim); margin-top: 8px; }
   .timer.warn .ringFg { stroke: var(--orange); filter: drop-shadow(0 0 12px var(--orange)); }
@@ -162,6 +162,10 @@
   @keyframes pulse { to { transform: scale(1.06); } }
   @keyframes blink { 50% { opacity: .2; } }
   .tBtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  .customTime { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 10px; font-weight: 800; color: var(--dim); }
+  .customTime input { font: inherit; font-size: 22px; font-weight: 900; width: 96px; padding: 6px 10px; text-align: center;
+    color: var(--text); background: #0d0c2a; border: 2px solid var(--cyan); outline: none; user-select: text; }
+  .tDigits { cursor: pointer; }
   .presets { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
   .syncBox { margin-top: 12px; font-size: 14px; color: var(--dim); display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .syncBox input { width: 18px; height: 18px; accent-color: var(--pink); }
@@ -275,11 +279,17 @@
         </div>
         <div class="tBtns">
           <button class="b-lime b-big" id="tStart">▶ Start</button>
-          <button class="b-ghost b-big" id="tReset">↺</button>
+          <button class="b-pink b-big" id="tRestart" title="Börja om från början och starta direkt">↻ Starta om</button>
           <button class="b-ghost b-big" id="tMinus">−5</button>
           <button class="b-ghost b-big" id="tPlus">+5</button>
         </div>
         <div class="presets" id="presets"></div>
+        <div class="customTime hidden" id="customBox">
+          <input type="number" id="customMin" min="1" max="360" step="1" value="25">
+          <span>minuter</span>
+          <button class="b-lime b-sm" id="customOk">Sätt tid</button>
+          <button class="b-ghost b-sm" id="customCancel">✖</button>
+        </div>
         <label class="syncBox hidden" id="syncBox"><input type="checkbox" id="syncCheck" checked> Timern gäller alla i samtalet</label>
       </div>
 
@@ -342,7 +352,7 @@
   <div class="box">
     <h1>TIDEN ÄR UTE!</h1>
     <p>Spara och avsluta matchen 🎮</p>
-    <button class="b-yellow b-big" id="timesUpOk">OK</button>
+    <div class="rowBtns" style="justify-content:center;gap:20px"><button class="b-pink b-big" id="timesUpAgain">↻ En runda till</button><button class="b-yellow b-big" id="timesUpOk">OK</button></div>
   </div>
 </div>
 
@@ -924,7 +934,9 @@
     setTimeout(() => clearInterval(alarmTimer), 30000);
     notify('⏰ Tiden är ute!');
   }
-  $('timesUpOk').addEventListener('click', () => { clearInterval(alarmTimer); $('timesUp').classList.add('hidden'); });
+  function closeTimesUp() { clearInterval(alarmTimer); $('timesUp').classList.add('hidden'); }
+  $('timesUpOk').addEventListener('click', () => { closeTimesUp(); setTimerTotal(timer.totalMs); shareTimer('nollställde timern'); });
+  $('timesUpAgain').addEventListener('click', () => { closeTimesUp(); restartTimer(); });
 
   function timerShareState() {
     return { totalMs: timer.totalMs, remainingMs: remaining(), running: timer.running };
@@ -936,6 +948,7 @@
     timer.running = !!s.running && timer.remainingMs > 0;
     timer.endAt = Date.now() + timer.remainingMs;
     timer.fired = false;
+    if (timer.running) closeTimesUp(); // någon annan startade en ny runda
     drawTimer();
   }
   function shareTimer(verb) {
@@ -959,7 +972,13 @@
     beep([660, 990], 0.15, 0.08, 'square');
     shareTimer('startade timern ▶');
   });
-  $('tReset').addEventListener('click', () => { clickSound(); setTimerTotal(timer.totalMs); shareTimer('nollställde timern'); });
+  function restartTimer() {
+    setTimerTotal(timer.totalMs);
+    timer.running = true; timer.endAt = Date.now() + timer.remainingMs;
+    beep([660, 990], 0.15, 0.08, 'square');
+    shareTimer('startade om timern ↻');
+  }
+  $('tRestart').addEventListener('click', () => { clickSound(); restartTimer(); });
   function adjust(deltaMin) {
     clickSound();
     if (!timer.running && timer.remainingMs === timer.totalMs) { setTimerTotal(timer.totalMs + deltaMin * 60000); }
@@ -972,11 +991,37 @@
   }
   $('tPlus').addEventListener('click', () => adjust(5));
   $('tMinus').addEventListener('click', () => adjust(-5));
-  for (const m of [10, 15, 20, 30, 45, 60]) {
+  // Snabbval och egen tid. Väljer man en ny tid medan timern går fortsätter den gå med den nya tiden.
+  function chooseTime(m) {
+    const wasRunning = timer.running;
+    setTimerTotal(m * 60000);
+    if (wasRunning) { timer.running = true; timer.endAt = Date.now() + timer.remainingMs; }
+    shareTimer(`satte timern på ${m} min`);
+  }
+  for (const m of [5, 10, 15, 20, 30, 45, 60]) {
     const b = el('button', 'b-ghost b-sm', `${m} min`);
-    b.addEventListener('click', () => { clickSound(); setTimerTotal(m * 60000); shareTimer(`satte timern på ${m} min`); });
+    b.addEventListener('click', () => { clickSound(); chooseTime(m); });
     $('presets').appendChild(b);
   }
+  const customBtn = el('button', 'b-yellow b-sm', '✎ Egen tid');
+  $('presets').appendChild(customBtn);
+  function openCustom() {
+    clickSound();
+    $('customMin').value = Math.round(timer.totalMs / 60000);
+    $('customBox').classList.remove('hidden');
+    $('customMin').focus(); $('customMin').select();
+  }
+  function applyCustom() {
+    const m = Math.round(Number($('customMin').value));
+    if (!(m >= 1 && m <= 360)) { toast('Välj mellan 1 och 360 minuter', 'var(--orange)'); return; }
+    $('customBox').classList.add('hidden');
+    clickSound(); chooseTime(m);
+  }
+  customBtn.addEventListener('click', openCustom);
+  $('tDigits').addEventListener('click', openCustom);
+  $('customOk').addEventListener('click', applyCustom);
+  $('customCancel').addEventListener('click', () => $('customBox').classList.add('hidden'));
+  $('customMin').addEventListener('keydown', (e) => { if (e.key === 'Enter') applyCustom(); if (e.key === 'Escape') $('customBox').classList.add('hidden'); });
   function renderSync() {
     const inCall = call && call.phase === 'in' && call.members.size;
     $('syncBox').classList.toggle('hidden', !inCall);

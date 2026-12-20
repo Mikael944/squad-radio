@@ -21,7 +21,8 @@ När ni pratar: klicka "+ Ring in" under "Ring in fler". Upp till 8 personer.
 Varje person har ett eget volymreglage. Den som pratar lyser grönt.
 
 SPELTIMER
-Står på 20 minuter. START, PAUS, ↺ (börja om), −5 / +5 minuter eller välj en tid.
+Står på 20 minuter. START, PAUS, ↻ STARTA OM (börjar om och kör direkt), −5 / +5 minuter, snabbval 5–60 min eller "✎ Egen tid" (klicka också på siffrorna).
+När tiden är ute kan man trycka "↻ En runda till".
 När ni är i samtal gäller timern alla i samtalet (kan stängas av med rutan under).
 Sista minuten blir den röd, sista 10 sekunderna piper den och vid noll larmar den.
 
