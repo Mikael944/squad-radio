@@ -1,7 +1,7 @@
 {
-  "name": "lan-telefon",
+  "name": "squad-radio",
   "version": "2.0.0",
-  "description": "LAN-telefon: ring, gruppsamtal, speltimer och röstinspelning på LAN:et",
+  "description": "Squad Radio: ring, gruppsamtal, speltimer och röstinspelning på LAN:et",
   "main": "app/main.js",
   "scripts": {
     "start": "node app/main.js",

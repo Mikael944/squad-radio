@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LAN-telefon</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
+<title>Squad Radio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📡</text></svg>">
 <style>
   :root {
     --bg: #07071a; --panel: rgba(18, 16, 48, .82); --panel2: #15133a; --line: #2c2870;
@@ -96,7 +96,7 @@
   button:hover:not(:disabled) { filter: brightness(1.15) drop-shadow(0 0 8px currentColor); transform: translateY(-1px); }
   button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
   button:disabled { opacity: .35; cursor: default; }
-  .b-lime { background: var(--lime); } .b-pink { background: var(--pink); color: #fff; }
+  .b-lime { background: var(--lime); } .b-orange { background: var(--orange); }
   .b-red { background: var(--red); color: #fff; } .b-yellow { background: var(--yellow); }
   .b-ghost { background: #26235e; color: var(--text); }
   .b-big { font-size: 22px; padding: 16px 30px; }
@@ -226,7 +226,7 @@
 <div class="app">
   <!-- HUD -->
   <div class="hud">
-    <div class="panel"><div class="logo"><b>LAN</b>·<span>TELEFON</span></div></div>
+    <div class="panel"><div class="logo"><b>SQUAD</b>·<span>RADIO</span></div></div>
     <div class="panel stat"><small>KLOCKAN</small><div class="num glow-c" id="clock">00:00:00</div></div>
     <div class="panel stat"><small>SPELTID IDAG</small><div class="num glow-p" id="session">0:00:00</div></div>
     <div class="spacer"></div>
@@ -279,7 +279,7 @@
         </div>
         <div class="tBtns">
           <button class="b-lime b-big" id="tStart">▶ Start</button>
-          <button class="b-pink b-big" id="tRestart" title="Börja om från början och starta direkt">↻ Starta om</button>
+          <button class="b-orange b-big" id="tRestart" title="Börja om från början och starta direkt">↻ Starta om</button>
           <button class="b-ghost b-big" id="tMinus">−5</button>
           <button class="b-ghost b-big" id="tPlus">+5</button>
         </div>
@@ -352,7 +352,7 @@
   <div class="box">
     <h1>TIDEN ÄR UTE!</h1>
     <p>Spara och avsluta matchen 🎮</p>
-    <div class="rowBtns" style="justify-content:center;gap:20px"><button class="b-pink b-big" id="timesUpAgain">↻ En runda till</button><button class="b-yellow b-big" id="timesUpOk">OK</button></div>
+    <div class="rowBtns" style="justify-content:center;gap:20px"><button class="b-orange b-big" id="timesUpAgain">↻ En runda till</button><button class="b-yellow b-big" id="timesUpOk">OK</button></div>
   </div>
 </div>
 
@@ -783,7 +783,7 @@
     $('onlineCount').textContent = all.length;
     if (!all.length) {
       const e = el('div', 'empty');
-      e.append(el('span', 'big', '📡'), document.createTextNode('Letar efter kompisar på nätverket… Starta LAN-telefon på deras datorer!'));
+      e.append(el('span', 'big', '📡'), document.createTextNode('Letar efter kompisar på nätverket… Starta Squad Radio på deras datorer!'));
       list.appendChild(e);
     }
     for (const p of all) list.appendChild(playerRow(p, '📞 Ring', 'b-lime', () => startCall(p), p.busy || !!call));
@@ -851,9 +851,9 @@
       $('inText').textContent = joining ? 'Kopplar upp…' : call.others.length ? `bjuder in dig till samtal med ${names(call.others)}` : 'ringer dig!';
       $('btnAnswer').classList.toggle('hidden', !!joining);
       $('btnDecline').textContent = joining ? '✖ Avbryt' : '✖ Nej tack';
-      document.title = incoming ? `📞 ${call.inviterName} ringer!` : 'LAN-telefon';
+      document.title = incoming ? `📞 ${call.inviterName} ringer!` : 'Squad Radio';
     } else {
-      document.title = 'LAN-telefon';
+      document.title = 'Squad Radio';
     }
     const dialing = call && call.phase === 'in' && !call.members.size;
     $('outgoing').classList.toggle('hidden', !dialing);
@@ -1031,7 +1031,7 @@
 
   // ---------- Inspelning ----------
   // Ljudet fångas med en AudioWorklet, görs om till 16-bitars PCM och skickas till programmet
-  // som skriver WAV-filer i mappen "LAN-telefon inspelningar".
+  // som skriver WAV-filer i mappen "Squad Radio inspelningar".
   const WORKLET = `class R extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('lt-rec',R)`;
   let rec = null; // { started, tracks: [{ id, node, bus, parts, samples, label }], micStream, micSrc }
   let workletReady = null;
@@ -1123,7 +1123,7 @@
   // ---------- Notiser och skärmvakt ----------
   function notify(text) {
     if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const n = new Notification('LAN-telefon', { body: text, requireInteraction: true });
+    const n = new Notification('Squad Radio', { body: text, requireInteraction: true });
     n.onclick = () => { window.focus(); n.close(); };
   }
   let wakeLock = null;

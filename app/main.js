@@ -1,4 +1,4 @@
-// LAN-telefon 2 – samma program på alla datorer.
+// Squad Radio – samma program på alla datorer.
 //
 // Varje dator kör en liten lokal server. Den
 //  * visar appen i ett eget fönster (http://localhost, så mikrofonen fungerar utan certifikat),
@@ -29,11 +29,11 @@ let sea = null;
 try { sea = require('node:sea'); if (!sea.isSea()) sea = null; } catch { sea = null; }
 
 const dataDir = process.env.LT_DATA_DIR
-  || (IS_WIN ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'LAN-telefon') : path.join(os.homedir(), '.lan-telefon'));
+  || (IS_WIN ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'Squad Radio') : path.join(os.homedir(), '.squad-radio'));
 fs.mkdirSync(dataDir, { recursive: true });
 const recDir = process.env.LT_REC_DIR || (() => {
   const docs = path.join(os.homedir(), 'Documents');
-  return path.join(fs.existsSync(docs) ? docs : os.homedir(), 'LAN-telefon inspelningar');
+  return path.join(fs.existsSync(docs) ? docs : os.homedir(), 'Squad Radio inspelningar');
 })();
 
 const logFile = path.join(dataDir, 'logg.txt');
@@ -110,7 +110,7 @@ function saveManual() {
 }
 
 function upsertPeer(info, ip, manual) {
-  if (!info || typeof info.id !== 'string' || info.id === me.id || info.app !== 'lan-telefon') return;
+  if (!info || typeof info.id !== 'string' || info.id === me.id || info.app !== 'squad-radio') return;
   if (!info.name) return;
   const old = peers.get(info.id);
   const p = {
@@ -129,7 +129,7 @@ function upsertPeer(info, ip, manual) {
 }
 
 function beaconPayload() {
-  return { app: 'lan-telefon', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT };
+  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT };
 }
 
 // UDP: ropa ut oss och lyssna efter andra
@@ -247,7 +247,7 @@ const server = http.createServer((req, res) => {
 
   // Öppet för andra datorer på nätverket
   if (url.pathname === '/api/info') return json(res, 200, beaconPayload());
-  if (url.pathname === '/api/ping') return json(res, 200, { ok: true, app: 'lan-telefon' });
+  if (url.pathname === '/api/ping') return json(res, 200, { ok: true, app: 'squad-radio' });
   if (url.pathname === '/api/msg' && req.method === 'POST') {
     return readBody(req, 256 * 1024, (buf) => {
       let m;
@@ -255,7 +255,7 @@ const server = http.createServer((req, res) => {
       if (!m || m.to !== me.id || typeof m.from !== 'string') return json(res, 404, {});
       // Lär känna avsändaren även om UDP inte når fram
       if (!peers.has(m.from) && m.name) {
-        upsertPeer({ app: 'lan-telefon', id: m.from, name: m.name, avatar: m.avatar, port: m.port || PORT }, req.socket.remoteAddress, false);
+        upsertPeer({ app: 'squad-radio', id: m.from, name: m.name, avatar: m.avatar, port: m.port || PORT }, req.socket.remoteAddress, false);
       }
       const p = peers.get(m.from);
       if (p) p.lastSeen = Date.now();
@@ -402,7 +402,7 @@ setInterval(() => {
 function alreadyRunning(cb) {
   const req = http.get({ host: '127.0.0.1', port: PORT, path: '/api/ping', timeout: 800 }, (res) => {
     let b = ''; res.on('data', (d) => { b += d; });
-    res.on('end', () => { try { cb(JSON.parse(b).app === 'lan-telefon'); } catch { cb(false); } });
+    res.on('end', () => { try { cb(JSON.parse(b).app === 'squad-radio'); } catch { cb(false); } });
   });
   req.on('error', () => cb(false));
   req.on('timeout', () => { req.destroy(); cb(false); });
@@ -410,14 +410,14 @@ function alreadyRunning(cb) {
 
 alreadyRunning((running) => {
   if (running) {
-    log('LAN-telefon kör redan, öppnar fönstret.');
+    log('Squad Radio kör redan, öppnar fönstret.');
     openWindow();
     setTimeout(() => process.exit(0), 500);
     return;
   }
   server.on('error', (e) => { log('Kunde inte starta:', e.message); process.exit(1); });
   server.listen(PORT, '0.0.0.0', () => {
-    log(`LAN-telefon ${VERSION} kör på port ${PORT}. Adresser: ${lanAddresses().map((a) => a.address).join(', ') || '-'}`);
+    log(`Squad Radio ${VERSION} kör på port ${PORT}. Adresser: ${lanAddresses().map((a) => a.address).join(', ') || '-'}`);
     openWindow();
   });
 });

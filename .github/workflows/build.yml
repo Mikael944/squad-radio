@@ -27,18 +27,18 @@ jobs:
       - run: node scripts/build-exe.js node-win/node.exe
       - name: Packa zip
         run: |
-          mkdir -p pkg/LAN-telefon
-          cp dist/LAN-telefon.exe "docs/LÄS MIG.txt" pkg/LAN-telefon/
-          cd pkg && zip -qr9 ../LAN-telefon.zip LAN-telefon
+          mkdir -p pkg/SquadRadio
+          cp dist/SquadRadio.exe "docs/LÄS MIG.txt" pkg/SquadRadio/
+          cd pkg && zip -qr9 ../SquadRadio.zip SquadRadio
       - uses: actions/upload-artifact@v4
         with:
-          name: LAN-telefon
-          path: LAN-telefon.zip
+          name: SquadRadio
+          path: SquadRadio.zip
       - name: Släpp ny version
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: LAN-telefon.zip
+          files: SquadRadio.zip
           body: |
-            Ladda ner **LAN-telefon.zip**, packa upp och starta **LAN-telefon.exe**.
+            Ladda ner **SquadRadio.zip**, packa upp och starta **SquadRadio.exe**.
             Läs "LÄS MIG.txt" i zip-filen första gången.

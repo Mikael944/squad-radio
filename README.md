@@ -1,4 +1,4 @@
-# LAN-telefon 🎮📞
+# Squad Radio 🎮📡
 
 Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra själva.
 
@@ -9,8 +9,8 @@ Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra sj�
 
 ## Ladda ner
 
-Gå till **[Releases](../../releases/latest)** och ladda ner `LAN-telefon.zip`.
-Packa upp och starta `LAN-telefon.exe`. Läs `LÄS MIG.txt` första gången.
+Gå till **[Releases](../../releases/latest)** och ladda ner `SquadRadio.zip`.
+Packa upp och starta `SquadRadio.exe`. Läs `LÄS MIG.txt` första gången.
 
 ## Hur det fungerar
 
@@ -18,7 +18,7 @@ Varje dator kör en liten lokal server (`app/main.js`) som
 - visar appen (`app/ui.html`) i ett eget Edge/Chrome-fönster på `http://localhost:47800`,
 - ropar ut sig med UDP-broadcast på port 47801 och hittar de andra,
 - skickar vidare meddelanden (ring, svara, lägg på, timer) till de andras program,
-- sparar inspelningar som WAV i `Dokument\LAN-telefon inspelningar`.
+- sparar inspelningar som WAV i `Dokument\Squad Radio inspelningar`.
 
 Ljudet går med WebRTC direkt mellan fönstren.
 

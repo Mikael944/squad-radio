@@ -1,6 +1,6 @@
 // Bygger en fristående Windows-exe (Node "single executable application").
 //   node scripts/build-exe.js <sökväg till node.exe för Windows, samma version som du kör>
-// Resultat: dist/LAN-telefon.exe
+// Resultat: dist/SquadRadio.exe
 'use strict';
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const build = path.join(root, 'build');
 const dist = path.join(root, 'dist');
 const nodeExe = process.argv[2] || process.execPath;
-const out = path.join(dist, process.argv[3] || 'LAN-telefon.exe');
+const out = path.join(dist, process.argv[3] || 'SquadRadio.exe');
 fs.mkdirSync(build, { recursive: true });
 fs.mkdirSync(dist, { recursive: true });
 

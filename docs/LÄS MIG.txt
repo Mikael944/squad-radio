@@ -1,8 +1,8 @@
-LAN-TELEFON – ring, prata i grupp, speltimer och röstinspelning
+SQUAD RADIO – ring, prata i grupp, speltimer och röstinspelning
 ================================================================
 
 KOM IGÅNG
-1. Starta LAN-telefon.exe på VARJE dator. Samma program för alla.
+1. Starta SquadRadio.exe på VARJE dator. Samma program för alla.
    - Windows kan säga "Windows skyddade datorn":
      klicka "Mer information" -> "Kör ändå".
    - Brandväggen frågar om åtkomst: kryssa i "Privata nätverk" -> "Tillåt".
@@ -12,8 +12,8 @@ KOM IGÅNG
 4. Första gången du ringer frågar fönstret om mikrofonen: klicka Tillåt.
 
 FÄST I AKTIVITETSFÄLTET
-Högerklicka på LAN-telefon-fönstret i aktivitetsfältet -> "Fäst i aktivitetsfältet".
-Eller skapa en genväg till LAN-telefon.exe på skrivbordet.
+Högerklicka på Squad Radio-fönstret i aktivitetsfältet -> "Fäst i aktivitetsfältet".
+Eller skapa en genväg till SquadRadio.exe på skrivbordet.
 Stänger du fönstret stängs programmet av.
 
 GRUPPSAMTAL
@@ -30,13 +30,13 @@ SPELA IN RÖSTER
 Klicka på den röda knappen för att spela in, klicka igen för att sluta.
   - "Min röst" = bara du.
   - "Alla i samtalet" = alla röster ihop.
-Filerna sparas som WAV i Dokument\LAN-telefon inspelningar ("Öppna mappen").
+Filerna sparas som WAV i Dokument\Squad Radio inspelningar ("Öppna mappen").
 Tips: starta röstinspelningen samtidigt som filminspelningen, så är det lätt att
 lägga ljudet rätt i videoprogrammet.
 
 OM NÅGON INTE SYNS
 - Kolla att båda datorerna är på samma nätverk och att nätverket är "Privat" i Windows.
-- Tillåt LAN-telefon i Windows brandvägg (Privata nätverk).
+- Tillåt Squad Radio i Windows brandvägg (Privata nätverk).
 - Skriv kompisens IP-adress i rutan längst ner till vänster. Den egna IP:n står ovanför rutan.
 
 Programmet använder port 47800 (TCP) och 47801 (UDP).
