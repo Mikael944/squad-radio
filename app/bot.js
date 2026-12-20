@@ -76,24 +76,42 @@ function createBot({ getSettings, getPlayers, post, log }) {
     });
   }
 
+  let noThinkParam = false; // äldre Ollama/modeller som inte förstår "think"
   async function ask(messages, { json = false, temperature = 0.9 } = {}) {
-    const r = await ollama('/api/chat', {
+    const body = {
       model: s().model, stream: false, messages, format: json ? 'json' : undefined,
-      options: { temperature, num_predict: 300 },
-    });
-    let text = String((r.message && r.message.content) || '').trim();
-    text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); // tänkande modeller
+      options: { temperature, num_predict: 800 },
+    };
+    if (!noThinkParam) body.think = false; // tänkande modeller (qwen3, deepseek-r1 ...) ska svara direkt
+    let r;
+    try {
+      r = await ollama('/api/chat', body, 180000);
+    } catch (e) {
+      if (body.think === false && /think/i.test(e.message)) { noThinkParam = true; return ask(messages, { json, temperature }); }
+      throw e;
+    }
+    let text = String((r.message && r.message.content) || '');
+    text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    if (!text) {
+      log('Tomt svar från Ollama:', JSON.stringify(r).slice(0, 300));
+      throw new Error('modellen gav ett tomt svar, prova en annan modell');
+    }
+    lastError = '';
     return text;
   }
 
   // Kör ett AI-jobb, högst två åt gången
+  let lastError = '';
   async function job(fn) {
-    if (busy >= 2) return;
+    if (busy >= 2) return post('⏳ Vänta lite, jag tänker redan på något!');
     busy++;
+    // Första frågan kan ta tid när modellen laddas in i minnet
+    const slow = setTimeout(() => post(`⏳ ${s().botName} värmer upp hjärnan… (första svaret kan ta en stund)`), 12000);
     try { await fn(); } catch (e) {
+      lastError = e.message;
       log('AI-fel:', e.message);
       post(`🤖💥 Mina kretsar krånglar just nu (${e.message}).`);
-    } finally { busy--; }
+    } finally { clearTimeout(slow); busy--; }
   }
 
   const sys = () => ({ role: 'system', content: systemPrompt(s()) });
@@ -208,6 +226,8 @@ function createBot({ getSettings, getPlayers, post, log }) {
       const r = await ollama('/api/tags', null, 8000);
       return (r.models || []).map((m) => m.name).filter(Boolean).sort();
     },
+
+    lastError: () => lastError,
 
     async test() {
       const text = await ask([sys(), { role: 'user', content: 'Säg hej till gänget och presentera dig på en mening.' }]);

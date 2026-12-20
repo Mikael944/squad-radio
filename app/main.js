@@ -285,7 +285,8 @@ function postBotMessage(text) {
   for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
 }
 function maybeBot(m) {
-  if (!isBotLeader() || m.bot || Date.now() - m.ts > 120000) return;
+  // Bara levande meddelanden kommer hit (inte historik), så klockskillnader mellan datorer spelar ingen roll
+  if (!isBotLeader() || m.bot) return;
   try { bot.onChat(m, chat); } catch (e) { log('Botfel:', e.message); }
 }
 function timerDone(names, minutes) {
