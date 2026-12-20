@@ -1,0 +1,34 @@
+# LAN-telefon 🎮📞
+
+Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra själva.
+
+- **Samtal och gruppsamtal** (upp till 8), volym per person, ljudet går direkt mellan datorerna
+- **Speltimer** (20 min från början) som kan gälla alla i samtalet
+- **Klocka** och **speltid** sedan programmet startade
+- **Röstinspelning** till WAV, bara din röst eller alla, att lägga ovanpå filmer
+
+## Ladda ner
+
+Gå till **[Releases](../../releases/latest)** och ladda ner `LAN-telefon.zip`.
+Packa upp och starta `LAN-telefon.exe`. Läs `LÄS MIG.txt` första gången.
+
+## Hur det fungerar
+
+Varje dator kör en liten lokal server (`app/main.js`) som
+- visar appen (`app/ui.html`) i ett eget Edge/Chrome-fönster på `http://localhost:47800`,
+- ropar ut sig med UDP-broadcast på port 47801 och hittar de andra,
+- skickar vidare meddelanden (ring, svara, lägg på, timer) till de andras program,
+- sparar inspelningar som WAV i `Dokument\LAN-telefon inspelningar`.
+
+Ljudet går med WebRTC direkt mellan fönstren.
+
+## Utveckla
+
+```sh
+npm install
+npm start                    # startar och öppnar fönstret
+LT_PORT=47811 LT_NO_WINDOW=1 npm start   # extra instans för test
+```
+
+Bygga exe: `node scripts/build-exe.js <node.exe för Windows i samma version>`.
+En ny version släpps automatiskt när man pushar en tagg, t.ex. `git tag v2.0.1 && git push --tags`.

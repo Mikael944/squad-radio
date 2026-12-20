@@ -1,0 +1,41 @@
+LAN-TELEFON – ring, prata i grupp, speltimer och röstinspelning
+================================================================
+
+KOM IGÅNG
+1. Starta LAN-telefon.exe på VARJE dator. Samma program för alla.
+   - Windows kan säga "Windows skyddade datorn":
+     klicka "Mer information" -> "Kör ändå".
+   - Brandväggen frågar om åtkomst: kryssa i "Privata nätverk" -> "Tillåt".
+     (Viktigt! Annars hittar datorerna inte varandra.)
+2. Välj namn och figur första gången.
+3. Kompisarna dyker upp under "Spelare online" av sig själva. Klicka RING.
+4. Första gången du ringer frågar fönstret om mikrofonen: klicka Tillåt.
+
+FÄST I AKTIVITETSFÄLTET
+Högerklicka på LAN-telefon-fönstret i aktivitetsfältet -> "Fäst i aktivitetsfältet".
+Eller skapa en genväg till LAN-telefon.exe på skrivbordet.
+Stänger du fönstret stängs programmet av.
+
+GRUPPSAMTAL
+När ni pratar: klicka "+ Ring in" under "Ring in fler". Upp till 8 personer.
+Varje person har ett eget volymreglage. Den som pratar lyser grönt.
+
+SPELTIMER
+Står på 20 minuter. START, PAUS, ↺ (börja om), −5 / +5 minuter eller välj en tid.
+När ni är i samtal gäller timern alla i samtalet (kan stängas av med rutan under).
+Sista minuten blir den röd, sista 10 sekunderna piper den och vid noll larmar den.
+
+SPELA IN RÖSTER
+Klicka på den röda knappen för att spela in, klicka igen för att sluta.
+  - "Min röst" = bara du.
+  - "Alla i samtalet" = alla röster ihop.
+Filerna sparas som WAV i Dokument\LAN-telefon inspelningar ("Öppna mappen").
+Tips: starta röstinspelningen samtidigt som filminspelningen, så är det lätt att
+lägga ljudet rätt i videoprogrammet.
+
+OM NÅGON INTE SYNS
+- Kolla att båda datorerna är på samma nätverk och att nätverket är "Privat" i Windows.
+- Tillåt LAN-telefon i Windows brandvägg (Privata nätverk).
+- Skriv kompisens IP-adress i rutan längst ner till vänster. Den egna IP:n står ovanför rutan.
+
+Programmet använder port 47800 (TCP) och 47801 (UDP).

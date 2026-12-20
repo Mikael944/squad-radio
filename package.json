@@ -1,0 +1,19 @@
+{
+  "name": "lan-telefon",
+  "version": "2.0.0",
+  "description": "LAN-telefon: ring, gruppsamtal, speltimer och röstinspelning på LAN:et",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "node app/main.js",
+    "build": "node scripts/build-exe.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "postject": "^1.0.0-alpha.6"
+  },
+  "private": true
+}

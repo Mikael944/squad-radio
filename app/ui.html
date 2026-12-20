@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LAN-telefon</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
+<style>
+  :root {
+    --bg: #07071a; --panel: rgba(18, 16, 48, .82); --panel2: #15133a; --line: #2c2870;
+    --text: #f2f0ff; --dim: #9a94d6;
+    --cyan: #00f0ff; --pink: #ff2bd6; --lime: #3dff6e; --yellow: #ffe14d; --red: #ff3b5c; --orange: #ff9a1f;
+    --cut: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; color: var(--text); background: var(--bg); overflow: hidden;
+    font: 600 15px/1.35 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    user-select: none;
+  }
+  /* Bakgrund: rutnät som rör sig + färgglöd */
+  body::before {
+    content: ""; position: fixed; inset: -50%; z-index: -2;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(255, 43, 214, .22), transparent 35%),
+      radial-gradient(circle at 80% 70%, rgba(0, 240, 255, .18), transparent 40%),
+      radial-gradient(circle at 60% 10%, rgba(61, 255, 110, .10), transparent 30%);
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(120, 110, 255, .07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120, 110, 255, .07) 1px, transparent 1px);
+    background-size: 44px 44px;
+    animation: grid 6s linear infinite;
+  }
+  @keyframes drift { to { transform: translate(6%, -4%) rotate(8deg); } }
+  @keyframes grid { to { background-position: 0 44px, 44px 0; } }
+
+  .hidden { display: none !important; }
+  .num { font-variant-numeric: tabular-nums; }
+  .glow-c { color: var(--cyan); text-shadow: 0 0 12px rgba(0, 240, 255, .7); }
+  .glow-p { color: var(--pink); text-shadow: 0 0 12px rgba(255, 43, 214, .7); }
+  .glow-l { color: var(--lime); text-shadow: 0 0 12px rgba(61, 255, 110, .7); }
+
+  /* ---------- Layout ---------- */
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 14px; padding: 14px; }
+  .main { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 14px; min-height: 0; }
+  .right { display: grid; grid-template-rows: 1fr auto; gap: 14px; min-height: 0; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .app { height: auto; }
+    .main { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    position: relative; background: var(--panel); border: 1px solid var(--line);
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    padding: 18px; min-height: 0; backdrop-filter: blur(6px);
+  }
+  .panel::before { /* ljuslist upptill */
+    content: ""; position: absolute; left: var(--cut); right: 0; top: 0; height: 2px;
+    background: linear-gradient(90deg, var(--pink), var(--cyan));
+  }
+  .ptitle {
+    font-size: 13px; font-weight: 900; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--dim); margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .ptitle .tag { margin-left: auto; color: var(--cyan); letter-spacing: .05em; }
+
+  /* ---------- HUD ---------- */
+  .hud { display: flex; align-items: stretch; gap: 14px; }
+  .hud .panel { padding: 10px 18px; display: flex; flex-direction: column; justify-content: center; }
+  .logo { font-size: 26px; font-weight: 900; font-style: italic; letter-spacing: .04em; white-space: nowrap; }
+  .logo b { color: var(--pink); text-shadow: 0 0 14px rgba(255, 43, 214, .8); }
+  .logo span { color: var(--cyan); text-shadow: 0 0 14px rgba(0, 240, 255, .8); }
+  .stat small { display: block; font-size: 11px; letter-spacing: .2em; color: var(--dim); font-weight: 800; }
+  .stat div { font-size: 30px; font-weight: 900; line-height: 1.05; }
+  .hud .spacer { flex: 1; }
+  .meCard { flex-direction: row !important; align-items: center; gap: 12px; cursor: pointer; }
+  .meCard:hover { border-color: var(--cyan); }
+  .meCard .nm { font-size: 18px; font-weight: 900; }
+  .meCard small { color: var(--dim); font-size: 12px; }
+  .connDot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .connDot.on { background: var(--lime); box-shadow: 0 0 8px var(--lime); }
+
+  /* ---------- Knappar ---------- */
+  button {
+    font: inherit; font-weight: 900; letter-spacing: .06em; text-transform: uppercase;
+    border: 0; color: #0a0a20; background: var(--cyan); padding: 12px 18px; cursor: pointer;
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    transition: transform .08s, filter .15s, box-shadow .15s; white-space: nowrap;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.15) drop-shadow(0 0 8px currentColor); transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(1px) scale(.98); }
+  button:disabled { opacity: .35; cursor: default; }
+  .b-lime { background: var(--lime); } .b-pink { background: var(--pink); color: #fff; }
+  .b-red { background: var(--red); color: #fff; } .b-yellow { background: var(--yellow); }
+  .b-ghost { background: #26235e; color: var(--text); }
+  .b-big { font-size: 22px; padding: 16px 30px; }
+  .b-sm { font-size: 13px; padding: 8px 14px; }
+
+  input[type=text] {
+    font: inherit; width: 100%; padding: 12px 14px; color: var(--text); background: #0d0c2a;
+    border: 2px solid var(--line); outline: none; user-select: text;
+  }
+  input[type=text]:focus { border-color: var(--cyan); box-shadow: 0 0 12px rgba(0, 240, 255, .35); }
+
+  /* ---------- Spelare ---------- */
+  .left { display: flex; flex-direction: column; }
+  .scroll { overflow: auto; flex: 1; margin: 0 -6px; padding: 0 6px; }
+  .player {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px;
+    background: var(--panel2); border-left: 4px solid var(--hue, var(--cyan));
+  }
+  .avatar {
+    --size: 46px; width: var(--size); height: var(--size); flex: none; display: grid; place-items: center;
+    font-size: calc(var(--size) * .55);
+    background: radial-gradient(circle at 30% 30%, hsl(var(--h, 190) 90% 60% / .55), hsl(var(--h, 190) 90% 30% / .55));
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+    transition: filter .1s;
+  }
+  .avatar.talk { filter: drop-shadow(0 0 10px var(--lime)) brightness(1.4); }
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: .12em; padding: 1px 7px; margin-top: 2px; }
+  .chip.free { color: var(--lime); border: 1px solid var(--lime); }
+  .chip.busy { color: var(--orange); border: 1px solid var(--orange); }
+  .chip.wait { color: var(--yellow); border: 1px solid var(--yellow); animation: blink 1s steps(2) infinite; }
+  .player input[type=range] { width: 90px; accent-color: var(--lime); }
+  .empty { color: var(--dim); text-align: center; padding: 26px 10px; font-size: 15px; }
+  .empty .big { font-size: 42px; display: block; margin-bottom: 6px; }
+  .addIp { display: flex; gap: 8px; margin-top: 10px; }
+  .addIp input { padding: 8px 10px; font-size: 14px; }
+  .hint { font-size: 12px; color: var(--dim); margin-top: 8px; font-weight: 600; }
+  .callHead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+  .callHead b { font-size: 22px; font-weight: 900; }
+  .callHead span { font-size: 22px; font-weight: 900; }
+  .rowBtns { display: flex; gap: 10px; margin: 12px 0 16px; }
+  .rowBtns button { flex: 1; }
+  .sub { font-size: 12px; letter-spacing: .18em; font-weight: 900; color: var(--dim); margin: 6px 0 8px; text-transform: uppercase; }
+
+  /* ---------- Timer ---------- */
+  .timer { display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; overflow: hidden; }
+  .ringWrap { position: relative; width: min(44vh, 100%); aspect-ratio: 1; max-width: 500px; min-width: 200px; }
+  .ringWrap svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ringBg { fill: none; stroke: #1d1a4a; stroke-width: 14; }
+  .ringFg { fill: none; stroke: var(--cyan); stroke-width: 14; stroke-linecap: round;
+    filter: drop-shadow(0 0 10px var(--cyan)); transition: stroke .3s; }
+  .ticks line { stroke: #3a3590; stroke-width: 2; }
+  .tCenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .tDigits { font-size: min(11vh, 112px); font-weight: 900; line-height: 1; color: #fff;
+    text-shadow: 0 0 18px rgba(0, 240, 255, .8), 0 0 40px rgba(0, 240, 255, .4); }
+  .tLabel { font-size: 14px; letter-spacing: .3em; font-weight: 900; color: var(--dim); margin-top: 8px; }
+  .timer.warn .ringFg { stroke: var(--orange); filter: drop-shadow(0 0 12px var(--orange)); }
+  .timer.warn .tDigits { text-shadow: 0 0 18px rgba(255, 154, 31, .9); }
+  .timer.crit .ringFg { stroke: var(--red); filter: drop-shadow(0 0 14px var(--red)); }
+  .timer.crit .tDigits { color: #ffd0d8; text-shadow: 0 0 22px rgba(255, 59, 92, 1); animation: pulse .5s ease-in-out infinite alternate; }
+  .timer.paused .tDigits { opacity: .55; }
+  @keyframes pulse { to { transform: scale(1.06); } }
+  @keyframes blink { 50% { opacity: .2; } }
+  .tBtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  .presets { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  .syncBox { margin-top: 12px; font-size: 14px; color: var(--dim); display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .syncBox input { width: 18px; height: 18px; accent-color: var(--pink); }
+
+  /* ---------- Inspelning ---------- */
+  .rec { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; }
+  .recBtn {
+    width: 86px; height: 86px; border-radius: 50%; clip-path: none; padding: 0;
+    background: radial-gradient(circle, #ff5170 0 45%, #3a0b18 46% 100%);
+    border: 3px solid var(--red); box-shadow: 0 0 18px rgba(255, 59, 92, .5);
+    font-size: 0;
+  }
+  .recBtn.on { background: radial-gradient(circle, #fff 0 0, #3a0b18 0); animation: recPulse 1s ease-in-out infinite; }
+  .recBtn.on::after { content: ""; display: block; width: 30px; height: 30px; margin: auto; background: var(--red); }
+  @keyframes recPulse { 50% { box-shadow: 0 0 34px rgba(255, 59, 92, 1); } }
+  .recInfo .time { font-size: 30px; font-weight: 900; }
+  .recInfo .live { color: var(--red); text-shadow: 0 0 10px var(--red); }
+  .recInfo label { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 14px; cursor: pointer; }
+  .recInfo input { width: 17px; height: 17px; accent-color: var(--red); }
+  .recFiles { font-size: 12px; color: var(--dim); margin-top: 6px; max-height: 38px; overflow: hidden; font-weight: 600; }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 4, 20, .86); backdrop-filter: blur(6px);
+  }
+  .overlay .box { text-align: center; padding: 40px; }
+  .incoming .avatar { --size: 170px; margin: 0 auto 20px; animation: shake .5s ease-in-out infinite alternate; }
+  @keyframes shake { from { transform: rotate(-6deg) scale(1); } to { transform: rotate(6deg) scale(1.06); } }
+  .incoming h1 { font-size: 54px; font-weight: 900; margin: 0; text-transform: uppercase; font-style: italic; }
+  .incoming p { font-size: 20px; color: var(--dim); margin: 6px 0 30px; }
+  .incoming .rowBtns { justify-content: center; gap: 24px; }
+  .incoming .rowBtns button { flex: none; min-width: 200px; }
+  .timesUp { background: rgba(60, 0, 15, .85); animation: flash .5s steps(2) infinite; }
+  @keyframes flash { 50% { background: rgba(255, 30, 70, .55); } }
+  .timesUp h1 { font-size: min(16vw, 150px); margin: 0; font-weight: 900; font-style: italic; color: #fff;
+    text-shadow: 0 0 30px var(--red), 0 0 60px var(--red); line-height: 1; }
+  .timesUp p { font-size: 24px; margin: 10px 0 30px; }
+
+  .setup .box { width: min(560px, 92vw); }
+  .setup h1 { font-size: 44px; font-weight: 900; font-style: italic; margin: 0 0 6px; }
+  .setup p { color: var(--dim); margin: 0 0 22px; }
+  .avatars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin: 16px 0 24px; }
+  .avatars button { clip-path: none; background: #1a1846; font-size: 28px; padding: 8px 0; border: 2px solid transparent; }
+  .avatars button.sel { border-color: var(--cyan); background: #24206a; box-shadow: 0 0 14px rgba(0, 240, 255, .5); }
+
+  .toasts { position: fixed; right: 18px; bottom: 18px; z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .toast {
+    background: #1b1850; border-left: 4px solid var(--yellow); padding: 10px 16px; font-weight: 800;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .5); animation: slideIn .25s ease-out;
+  }
+  @keyframes slideIn { from { transform: translateX(40px); opacity: 0; } }
+  .soundGate { position: fixed; top: 0; left: 0; right: 0; z-index: 70; background: var(--yellow); color: #111;
+    text-align: center; padding: 8px; font-weight: 900; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- HUD -->
+  <div class="hud">
+    <div class="panel"><div class="logo"><b>LAN</b>·<span>TELEFON</span></div></div>
+    <div class="panel stat"><small>KLOCKAN</small><div class="num glow-c" id="clock">00:00:00</div></div>
+    <div class="panel stat"><small>SPELTID IDAG</small><div class="num glow-p" id="session">0:00:00</div></div>
+    <div class="spacer"></div>
+    <div class="panel meCard" id="meCard" title="Byt namn eller figur">
+      <div class="avatar" id="meAvatar" style="--size:40px"></div>
+      <div><div class="nm" id="meName"></div><small><span class="connDot" id="connDot" style="display:inline-block;margin-right:6px"></span><span id="connText">Startar…</span></small></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- Vänster: spelare eller samtal -->
+    <div class="panel left">
+      <div id="lobby" class="left" style="height:100%">
+        <div class="ptitle">🎧 Spelare online <span class="tag num" id="onlineCount">0</span></div>
+        <div class="scroll" id="playerList"></div>
+        <div class="hint" id="myIp"></div>
+        <div class="addIp">
+          <input type="text" id="ipInput" placeholder="Hittas inte? Skriv kompisens IP">
+          <button class="b-ghost b-sm" id="ipAdd">Lägg till</button>
+        </div>
+      </div>
+
+      <div id="callPanel" class="left hidden" style="height:100%">
+        <div class="ptitle">📡 I samtal</div>
+        <div class="callHead"><b id="callTitle"></b><span class="num glow-l" id="callTimer">0:00</span></div>
+        <div id="memberList"></div>
+        <div class="rowBtns">
+          <button class="b-ghost" id="btnMute">🎤 Mic på</button>
+          <button class="b-red" id="btnHangup">✖ Lägg på</button>
+        </div>
+        <div class="sub">Ring in fler</div>
+        <div class="scroll" id="addList"></div>
+      </div>
+    </div>
+
+    <div class="right">
+      <!-- Timer -->
+      <div class="panel timer" id="timerPanel">
+        <div class="ptitle" style="align-self:stretch">⏱ Speltimer <span class="tag" id="timerSyncTag"></span></div>
+        <div class="ringWrap">
+          <svg viewBox="0 0 200 200">
+            <g class="ticks" id="ticks"></g>
+            <circle class="ringBg" cx="100" cy="100" r="86"></circle>
+            <circle class="ringFg" id="ringFg" cx="100" cy="100" r="86"></circle>
+          </svg>
+          <div class="tCenter">
+            <div class="tDigits num" id="tDigits">20:00</div>
+            <div class="tLabel" id="tLabel">REDO</div>
+          </div>
+        </div>
+        <div class="tBtns">
+          <button class="b-lime b-big" id="tStart">▶ Start</button>
+          <button class="b-ghost b-big" id="tReset">↺</button>
+          <button class="b-ghost b-big" id="tMinus">−5</button>
+          <button class="b-ghost b-big" id="tPlus">+5</button>
+        </div>
+        <div class="presets" id="presets"></div>
+        <label class="syncBox hidden" id="syncBox"><input type="checkbox" id="syncCheck" checked> Timern gäller alla i samtalet</label>
+      </div>
+
+      <!-- Inspelning -->
+      <div class="panel">
+        <div class="ptitle">🎙 Spela in röster <span class="tag" id="recDir"></span></div>
+        <div class="rec">
+          <button class="recBtn" id="recBtn" title="Spela in">REC</button>
+          <div class="recInfo">
+            <div class="time num" id="recTime">00:00</div>
+            <div style="margin-top:4px">
+              <label><input type="checkbox" id="recMine" checked> Min röst</label>
+              <label><input type="checkbox" id="recAll"> Alla i samtalet</label>
+            </div>
+            <div class="recFiles" id="recFiles">WAV-filer som du kan lägga ovanpå filmen i ditt videoprogram.</div>
+          </div>
+          <button class="b-ghost b-sm" id="openFolder">📂 Öppna mappen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Första gången: namn + figur -->
+<div class="overlay setup hidden" id="setup">
+  <div class="box panel">
+    <h1><span class="glow-p">REDO</span> <span class="glow-c">ATT KÖRA?</span></h1>
+    <p>Välj ditt gamer-namn och en figur.</p>
+    <input type="text" id="nameInput" maxlength="24" placeholder="Ditt namn" autocomplete="off">
+    <div class="avatars" id="avatarGrid"></div>
+    <button class="b-lime b-big" id="setupGo" style="width:100%">Kör! 🚀</button>
+  </div>
+</div>
+
+<!-- Någon ringer -->
+<div class="overlay incoming hidden" id="incoming">
+  <div class="box">
+    <div class="avatar" id="inAvatar"></div>
+    <h1 class="glow-c" id="inName"></h1>
+    <p id="inText"></p>
+    <div class="rowBtns">
+      <button class="b-red b-big" id="btnDecline">✖ Nej tack</button>
+      <button class="b-lime b-big" id="btnAnswer">📞 Svara</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ringer ut -->
+<div class="overlay incoming hidden" id="outgoing">
+  <div class="box">
+    <div class="avatar" id="outAvatar"></div>
+    <h1 class="glow-p" id="outName"></h1>
+    <p>Ringer…</p>
+    <div class="rowBtns"><button class="b-red b-big" id="btnCancel">✖ Avbryt</button></div>
+  </div>
+</div>
+
+<!-- Tiden är ute -->
+<div class="overlay timesUp hidden" id="timesUp">
+  <div class="box">
+    <h1>TIDEN ÄR UTE!</h1>
+    <p>Spara och avsluta matchen 🎮</p>
+    <button class="b-yellow b-big" id="timesUpOk">OK</button>
+  </div>
+</div>
+
+<div class="soundGate hidden" id="soundGate">🔊 Klicka här så att du hör när någon ringer</div>
+<div class="toasts" id="toasts"></div>
+<div id="audios" class="hidden"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const AVATARS = ['🐉', '🦊', '🤖', '👾', '🦖', '🐺', '🦈', '🐸', '🐼', '🦁', '🐙', '💀', '👽', '🔥', '⚡', '🥷'];
+  const RING_MS = 30000;
+  const appStart = Date.now();
+
+  // ---------- Tillstånd ----------
+  let ws = null, myId = null, info = {};
+  let myName = localStorage.getItem('lt-name') || '';
+  let myAvatar = localStorage.getItem('lt-avatar') || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+  let ready = false;
+  let peers = new Map(); // id -> {id,name,avatar,busy,ip,manual}
+  // call = { id, phase: 'in'|'incoming'|'joining', members: Map(id->{name,avatar}), invited: Map(id->{name,avatar,timer}),
+  //          inviter, links: Map(id->link), stream, started, muted, buffered: [] }
+  let call = null;
+
+  // ---------- Små hjälpare ----------
+  const hue = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const rid = () => Math.random().toString(36).slice(2, 10);
+  const names = (arr) => arr.length <= 1 ? (arr[0] || '') : arr.slice(0, -1).join(', ') + ' och ' + arr[arr.length - 1];
+  const fmt = (ms, withHours) => {
+    const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
+    return withHours || h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  };
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function avatarEl(id, emoji, size) {
+    const a = el('div', 'avatar', emoji || '🙂');
+    a.style.setProperty('--h', hue(id));
+    if (size) a.style.setProperty('--size', size + 'px');
+    return a;
+  }
+  function toast(text, color) {
+    const t = el('div', 'toast', text);
+    if (color) t.style.borderLeftColor = color;
+    $('toasts').appendChild(t);
+    setTimeout(() => t.remove(), 5000);
+    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+  }
+  const peerName = (id) => (peers.get(id) || (call && (call.members.get(id) || call.invited.get(id))) || {}).name || 'Någon';
+
+  // ---------- Anslutning till det egna programmet ----------
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ui`);
+    ws.onopen = () => { setConn(true); if (ready) hello(); };
+    ws.onclose = () => {
+      setConn(false);
+      if (call) cleanup('Tappade kontakten med programmet');
+      peers = new Map(); renderAll();
+      setTimeout(connect, 1500);
+    };
+    ws.onmessage = (e) => onLocal(JSON.parse(e.data));
+  }
+  const local = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+  const hello = () => local({ type: 'hello', name: myName, avatar: myAvatar });
+  const sendTo = (id, msg) => local({ type: 'send', to: id, msg });
+  const setBusy = () => local({ type: 'status', busy: !!call });
+  function setConn(on) {
+    $('connDot').classList.toggle('on', on);
+    $('connText').textContent = on ? 'Online' : 'Ansluter…';
+  }
+
+  function onLocal(m) {
+    switch (m.type) {
+      case 'welcome':
+        myId = m.id; info = m;
+        $('myIp').textContent = m.addresses.length ? `Din IP: ${m.addresses.join(', ')}` : '';
+        $('recDir').textContent = '';
+        $('recDir').title = m.recDir;
+        break;
+      case 'peers': {
+        peers = new Map(m.peers.map((p) => [p.id, p]));
+        checkGone();
+        renderAll();
+        break;
+      }
+      case 'msg': onPeerMsg(m.from, m.msg || {}); break;
+      case 'sendfail':
+        if (call && ['invite', 'accept'].includes(m.msgType)) toast(`Kunde inte nå ${peerName(m.to)}`, 'var(--red)');
+        break;
+    }
+  }
+
+  // ---------- Meddelanden från andra datorer ----------
+  function onPeerMsg(from, msg) {
+    const sameCall = call && msg.callId === call.id;
+    switch (msg.type) {
+      case 'invite': return onInvite(from, msg);
+      case 'cancel':
+        if (sameCall && call.phase === 'incoming') cleanup(`Missat samtal från ${call.inviterName}`);
+        return;
+      case 'decline':
+        if (sameCall && call.invited.has(from)) {
+          const inv = call.invited.get(from);
+          clearTimeout(inv.timer);
+          call.invited.delete(from);
+          toast({ busy: `${inv.name} är upptagen`, noanswer: `${inv.name} svarade inte` }[msg.reason] || `${inv.name} tackade nej`, 'var(--orange)');
+          busyTone();
+          afterChange();
+        }
+        return;
+      case 'accept': return onAccept(from, msg);
+      case 'welcome': return onWelcome(from, msg);
+      case 'gone':
+        if (sameCall && call.phase === 'joining') cleanup('Samtalet hann ta slut');
+        return;
+      case 'joined':
+        if (sameCall && call.phase === 'in' && msg.id !== myId) addMember(msg.id, { name: msg.name, avatar: msg.avatar });
+        return;
+      case 'leave':
+        if (sameCall && call.members.has(from)) { removeMember(from, `${peerName(from)} lämnade samtalet`); afterChange(); }
+        return;
+      case 'signal': return onSignal(from, msg);
+      case 'timer':
+        if (sameCall && call.phase === 'in') { applyTimer(msg.state); toast(`${peerName(from)} ${msg.verb || 'ändrade timern'}`, 'var(--cyan)'); }
+        return;
+    }
+  }
+
+  // ---------- Samtal ----------
+  function newCall(fields) {
+    return Object.assign({ id: rid(), phase: 'in', members: new Map(), invited: new Map(), links: new Map(), muted: false, buffered: [] }, fields);
+  }
+
+  async function startCall(p) {
+    if (call) return;
+    call = newCall({ phase: 'in' });
+    setBusy(); renderAll();
+    try { call.stream = await getMic(); } catch (e) { return cleanup(micError(e)); }
+    if (!call) return;
+    invite(p);
+  }
+
+  function invite(p) {
+    if (!call || call.members.has(p.id) || call.invited.has(p.id)) return;
+    if (p.busy) { toast(`${p.name} är i ett annat samtal`, 'var(--orange)'); if (!call.members.size && !call.invited.size) cleanup(''); return; }
+    const timer = setTimeout(() => {
+      if (!call || !call.invited.has(p.id)) return;
+      call.invited.delete(p.id);
+      sendTo(p.id, { type: 'cancel', callId: call.id });
+      toast(`${p.name} svarade inte`, 'var(--orange)');
+      afterChange();
+    }, RING_MS + 3000);
+    call.invited.set(p.id, { name: p.name, avatar: p.avatar, timer });
+    sendTo(p.id, { type: 'invite', callId: call.id, others: [...call.members.values()].map((m) => m.name) });
+    clickSound();
+    afterChange();
+  }
+
+  function onInvite(from, msg) {
+    if (call) return sendTo(from, { type: 'decline', callId: msg.callId, reason: 'busy' });
+    const p = peers.get(from) || { name: 'Någon', avatar: '🙂' };
+    call = newCall({ id: msg.callId, phase: 'incoming', inviter: from, inviterName: p.name, inviterAvatar: p.avatar, others: msg.others || [] });
+    call.ringTimer = setTimeout(() => {
+      if (call && call.phase === 'incoming') { sendTo(from, { type: 'decline', callId: call.id, reason: 'noanswer' }); cleanup(`Missat samtal från ${p.name}`); }
+    }, RING_MS);
+    setBusy(); renderAll();
+    playTone('ring');
+    notify(call.others.length ? `${p.name} bjuder in dig till ett gruppsamtal` : `${p.name} ringer!`);
+  }
+
+  async function answer() {
+    if (!call || call.phase !== 'incoming') return;
+    stopTone(); clearTimeout(call.ringTimer);
+    call.phase = 'joining'; renderAll();
+    try { call.stream = await getMic(); } catch (e) {
+      sendTo(call.inviter, { type: 'decline', callId: call.id });
+      return cleanup(micError(e));
+    }
+    if (!call) return;
+    sendTo(call.inviter, { type: 'accept', callId: call.id });
+    call.joinTimer = setTimeout(() => { if (call && call.phase === 'joining') cleanup('Kunde inte ansluta till samtalet'); }, 10000);
+  }
+
+  function onAccept(from, msg) {
+    if (!call || msg.callId !== call.id || call.phase !== 'in' || !call.invited.has(from)) {
+      return sendTo(from, { type: 'gone', callId: msg.callId });
+    }
+    const inv = call.invited.get(from);
+    clearTimeout(inv.timer);
+    call.invited.delete(from);
+    const list = [{ id: myId, name: myName, avatar: myAvatar }, ...[...call.members].map(([id, m]) => ({ id, name: m.name, avatar: m.avatar }))];
+    sendTo(from, { type: 'welcome', callId: call.id, members: list, timer: timerShareState() });
+    for (const id of call.members.keys()) sendTo(id, { type: 'joined', callId: call.id, id: from, name: inv.name, avatar: inv.avatar });
+    addMember(from, inv);
+  }
+
+  function onWelcome(from, msg) {
+    if (!call || msg.callId !== call.id || call.phase !== 'joining') return;
+    clearTimeout(call.joinTimer);
+    call.phase = 'in';
+    for (const m of msg.members || []) if (m.id !== myId) addMember(m.id, m, true);
+    if (msg.timer && msg.timer.running) applyTimer(msg.timer);
+    const buf = call.buffered; call.buffered = [];
+    for (const b of buf) onSignal(b.from, b.msg);
+    afterChange();
+  }
+
+  function addMember(id, m, quiet) {
+    if (!call || call.members.has(id)) return;
+    call.members.set(id, { name: m.name || peerName(id), avatar: m.avatar || '🙂' });
+    if (!quiet) { toast(`${m.name || peerName(id)} är med! 🎉`, 'var(--lime)'); joinSound(); }
+    link(id);
+    afterChange();
+  }
+
+  function removeMember(id, message) {
+    if (!call || !call.members.has(id)) return;
+    unlink(id);
+    call.members.delete(id);
+    if (message) { toast(message, 'var(--orange)'); leaveSound(); }
+  }
+
+  // Kallas när något ändrats: ta bort samtalet om ingen är kvar
+  function afterChange() {
+    if (!call) return;
+    if (call.phase === 'in') {
+      if (!call.members.size && !call.invited.size) return cleanup('');
+      if (call.members.size && !call.started) { call.started = Date.now(); keepAwake(true); }
+      if (call.members.size) stopTone(); else playTone('back');
+    }
+    renderAll();
+  }
+
+  // Någon försvann från nätverket
+  function checkGone() {
+    if (!call) return;
+    if ((call.phase === 'incoming' || call.phase === 'joining') && !peers.has(call.inviter)) return cleanup(`${call.inviterName} försvann`);
+    for (const id of [...call.members.keys()]) if (!peers.has(id)) removeMember(id, `${call.members.get(id).name} tappade anslutningen`);
+    for (const [id, inv] of [...call.invited]) if (!peers.has(id)) { clearTimeout(inv.timer); call.invited.delete(id); }
+    afterChange();
+  }
+
+  function hangup() {
+    if (!call) return;
+    if (call.phase === 'incoming') sendTo(call.inviter, { type: 'decline', callId: call.id });
+    else if (call.phase === 'joining') sendTo(call.inviter, { type: 'leave', callId: call.id });
+    else {
+      for (const id of call.members.keys()) sendTo(id, { type: 'leave', callId: call.id });
+      for (const id of call.invited.keys()) sendTo(id, { type: 'cancel', callId: call.id });
+    }
+    cleanup('');
+  }
+
+  function cleanup(message) {
+    stopTone();
+    if (call) {
+      clearTimeout(call.ringTimer); clearTimeout(call.joinTimer);
+      for (const inv of call.invited.values()) clearTimeout(inv.timer);
+      for (const id of [...call.links.keys()]) unlink(id);
+      if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
+    }
+    call = null;
+    keepAwake(false);
+    if (message) toast(message, 'var(--orange)');
+    setBusy();
+    recRemoteChanged();
+    renderAll();
+  }
+
+  // ---------- WebRTC: en ljudlänk per deltagare ----------
+  function link(id) {
+    if (call.links.has(id)) return call.links.get(id);
+    const pc = new RTCPeerConnection({ iceServers: [] }); // samma nätverk, ingen extern server behövs
+    const l = { pc, pending: [], connected: false, volume: 1 };
+    call.links.set(id, l);
+    for (const t of call.stream.getTracks()) pc.addTrack(t, call.stream);
+    const callId = call.id;
+    pc.onicecandidate = (e) => { if (e.candidate) sendTo(id, { type: 'signal', callId, data: { candidate: e.candidate } }); };
+    pc.ontrack = (e) => {
+      if (!l.audio) { l.audio = document.createElement('audio'); l.audio.autoplay = true; $('audios').appendChild(l.audio); }
+      l.stream = e.streams[0];
+      l.audio.srcObject = l.stream;
+      l.audio.volume = l.volume;
+      l.audio.play().catch(() => {});
+      l.analyser = analyser(l.stream);
+      recRemoteChanged();
+    };
+    pc.onconnectionstatechange = () => {
+      if (!call || call.links.get(id) !== l) return;
+      const was = l.connected;
+      l.connected = pc.connectionState === 'connected';
+      if (was !== l.connected) renderCall();
+      if (pc.connectionState === 'failed') toast(`Inget ljud till ${peerName(id)} – kolla brandväggen`, 'var(--red)');
+    };
+    if (myId < id) { // den med "lägst" id startar
+      pc.createOffer().then((o) => pc.setLocalDescription(o))
+        .then(() => sendTo(id, { type: 'signal', callId, data: { sdp: pc.localDescription } }))
+        .catch((e) => console.warn(e));
+    }
+    return l;
+  }
+  function unlink(id) {
+    const l = call && call.links.get(id);
+    if (!l) return;
+    l.pc.close();
+    if (l.audio) { l.audio.srcObject = null; l.audio.remove(); }
+    if (l.recSrc) { try { l.recSrc.disconnect(); } catch { /* ignore */ } }
+    call.links.delete(id);
+  }
+
+  async function onSignal(from, msg) {
+    if (!call || msg.callId !== call.id) return;
+    if (call.phase === 'joining') { call.buffered.push({ from, msg }); return; }
+    if (call.phase !== 'in' || !call.stream) return;
+    if (!call.members.has(from)) addMember(from, { name: peerName(from), avatar: (peers.get(from) || {}).avatar }, true);
+    const l = call.links.get(from);
+    if (!l) return;
+    const pc = l.pc, d = msg.data || {};
+    try {
+      if (d.sdp) {
+        await pc.setRemoteDescription(d.sdp);
+        for (const c of l.pending) await pc.addIceCandidate(c);
+        l.pending = [];
+        if (d.sdp.type === 'offer') {
+          await pc.setLocalDescription(await pc.createAnswer());
+          sendTo(from, { type: 'signal', callId: call.id, data: { sdp: pc.localDescription } });
+        }
+      } else if (d.candidate) {
+        if (pc.remoteDescription) await pc.addIceCandidate(d.candidate);
+        else l.pending.push(d.candidate);
+      }
+    } catch (e) { console.warn(e); }
+  }
+
+  // ---------- Ljud ----------
+  let actx = null;
+  function audioCtx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function beep(freqs, dur, vol = 0.12, type = 'sine', when = 0) {
+    const ctx = audioCtx(), t = ctx.currentTime + when;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.setValueAtTime(vol, t + Math.max(0.02, dur - 0.04));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    g.connect(ctx.destination);
+    for (const f of freqs) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + dur); }
+  }
+  const clickSound = () => beep([1200], 0.05, 0.05, 'square');
+  const joinSound = () => { beep([523], 0.1, 0.08, 'square'); beep([784], 0.1, 0.08, 'square', 0.1); beep([1047], 0.18, 0.08, 'square', 0.2); };
+  const leaveSound = () => { beep([784], 0.1, 0.07, 'square'); beep([392], 0.2, 0.07, 'square', 0.1); };
+  const busyTone = () => { for (let i = 0; i < 3; i++) beep([425], 0.22, 0.07, 'sine', i * 0.45); };
+  let toneTimer = null, toneKind = null;
+  function playTone(kind) {
+    if (toneKind === kind) return;
+    stopTone(); toneKind = kind;
+    const f = kind === 'ring'
+      ? () => { [0, 0.12, 0.24, 0.5, 0.62, 0.74].forEach((w, i) => beep([i % 3 === 2 ? 1568 : 1175, 1760], 0.1, 0.12, 'square', w)); }
+      : () => beep([425], 1.0, 0.06);
+    f(); toneTimer = setInterval(f, kind === 'ring' ? 2000 : 5000);
+  }
+  function stopTone() { clearInterval(toneTimer); toneTimer = null; toneKind = null; }
+
+  // Om webbläsaren blockerar ljud tills man klickat: visa en gul list
+  function checkSoundGate() {
+    const ctx = audioCtx();
+    $('soundGate').classList.toggle('hidden', ctx.state === 'running');
+  }
+  document.addEventListener('pointerdown', () => { audioCtx(); setTimeout(checkSoundGate, 100); });
+
+  // ---------- Mikrofon ----------
+  function getMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('Ingen mikrofon i det här fönstret.'));
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+  }
+  function micError(e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'Du måste tillåta mikrofonen för att kunna ringa och spela in.';
+    if (e && e.name === 'NotFoundError') return 'Hittar ingen mikrofon. Är headsetet inkopplat?';
+    return (e && e.message) || 'Kunde inte starta mikrofonen.';
+  }
+  function analyser(stream) {
+    const ctx = audioCtx();
+    const an = ctx.createAnalyser(); an.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(an);
+    an.buf = new Uint8Array(an.fftSize);
+    return an;
+  }
+  function level(an) {
+    an.getByteTimeDomainData(an.buf);
+    let peak = 0;
+    for (const v of an.buf) peak = Math.max(peak, Math.abs(v - 128));
+    return peak / 128;
+  }
+
+  // ---------- Rita upp ----------
+  function renderAll() { renderLobby(); renderCall(); renderOverlays(); renderSync(); }
+
+  function playerRow(p, btnText, btnClass, onClick, disabled) {
+    const row = el('div', 'player');
+    row.style.setProperty('--hue', `hsl(${hue(p.id)} 90% 60%)`);
+    const who = el('div', 'who');
+    who.append(el('b', '', p.name), el('span', 'chip ' + (p.busy ? 'busy' : 'free'), p.busy ? 'I SAMTAL' : 'LEDIG'));
+    row.append(avatarEl(p.id, p.avatar), who);
+    if (btnText) {
+      const b = el('button', 'b-sm ' + btnClass, btnText);
+      b.disabled = !!disabled;
+      b.addEventListener('click', onClick);
+      row.appendChild(b);
+    }
+    return row;
+  }
+
+  function renderLobby() {
+    const inCall = call && call.phase === 'in' && call.members.size;
+    $('lobby').classList.toggle('hidden', !!inCall);
+    $('callPanel').classList.toggle('hidden', !inCall);
+    const list = $('playerList');
+    list.innerHTML = '';
+    const all = [...peers.values()].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+    $('onlineCount').textContent = all.length;
+    if (!all.length) {
+      const e = el('div', 'empty');
+      e.append(el('span', 'big', '📡'), document.createTextNode('Letar efter kompisar på nätverket… Starta LAN-telefon på deras datorer!'));
+      list.appendChild(e);
+    }
+    for (const p of all) list.appendChild(playerRow(p, '📞 Ring', 'b-lime', () => startCall(p), p.busy || !!call));
+  }
+
+  function renderCall() {
+    if (!call || call.phase !== 'in' || !call.members.size) return;
+    const n = call.members.size + 1;
+    $('callTitle').textContent = n === 2 ? [...call.members.values()][0].name : `Gruppsamtal · ${n} st`;
+    const ml = $('memberList');
+    ml.innerHTML = '';
+    // Jag själv
+    const mine = el('div', 'player');
+    mine.style.setProperty('--hue', 'var(--pink)');
+    const mw = el('div', 'who');
+    mw.append(el('b', '', `${myName} (du)`), el('span', 'chip ' + (call.muted ? 'busy' : 'free'), call.muted ? 'MIC AV' : 'MIC PÅ'));
+    call.meAvatar = avatarEl(myId, myAvatar);
+    mine.append(call.meAvatar, mw);
+    ml.appendChild(mine);
+    for (const [id, m] of call.members) {
+      const l = call.links.get(id);
+      const row = el('div', 'player');
+      row.style.setProperty('--hue', `hsl(${hue(id)} 90% 60%)`);
+      const who = el('div', 'who');
+      const ok = l && l.connected;
+      who.append(el('b', '', m.name), el('span', 'chip ' + (ok ? 'free' : 'wait'), ok ? 'ANSLUTEN' : 'KOPPLAR UPP'));
+      const av = avatarEl(id, m.avatar);
+      if (l) l.avatarEl = av;
+      const vol = el('input');
+      vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.title = `Volym för ${m.name}`;
+      vol.value = l ? l.volume : 1;
+      vol.addEventListener('input', () => {
+        const cur = call && call.links.get(id);
+        if (cur) { cur.volume = Number(vol.value); if (cur.audio) cur.audio.volume = cur.volume; }
+      });
+      row.append(av, who, vol);
+      ml.appendChild(row);
+    }
+    for (const [id, inv] of call.invited) {
+      const row = el('div', 'player');
+      const who = el('div', 'who');
+      who.append(el('b', '', inv.name), el('span', 'chip wait', 'RINGER…'));
+      const av = avatarEl(id, inv.avatar); av.style.opacity = .5;
+      row.append(av, who);
+      ml.appendChild(row);
+    }
+    const add = $('addList');
+    add.innerHTML = '';
+    const others = [...peers.values()].filter((p) => !call.members.has(p.id) && !call.invited.has(p.id));
+    if (!others.length) add.appendChild(el('div', 'empty', 'Ingen fler online just nu.'));
+    for (const p of others) add.appendChild(playerRow(p, '+ Ring in', 'b-lime', () => invite(p), p.busy || n + call.invited.size >= 8));
+    $('btnMute').textContent = call.muted ? '🔇 Mic av' : '🎤 Mic på';
+    $('btnMute').className = call.muted ? 'b-red' : 'b-ghost';
+  }
+
+  function renderOverlays() {
+    const incoming = call && call.phase === 'incoming';
+    const joining = call && call.phase === 'joining';
+    $('incoming').classList.toggle('hidden', !(incoming || joining));
+    if (incoming || joining) {
+      const av = $('inAvatar');
+      av.textContent = call.inviterAvatar || '🙂';
+      av.style.setProperty('--h', hue(call.inviter));
+      $('inName').textContent = call.inviterName;
+      $('inText').textContent = joining ? 'Kopplar upp…' : call.others.length ? `bjuder in dig till samtal med ${names(call.others)}` : 'ringer dig!';
+      $('btnAnswer').classList.toggle('hidden', !!joining);
+      $('btnDecline').textContent = joining ? '✖ Avbryt' : '✖ Nej tack';
+      document.title = incoming ? `📞 ${call.inviterName} ringer!` : 'LAN-telefon';
+    } else {
+      document.title = 'LAN-telefon';
+    }
+    const dialing = call && call.phase === 'in' && !call.members.size;
+    $('outgoing').classList.toggle('hidden', !dialing);
+    if (dialing) {
+      const inv = [...call.invited];
+      const first = inv[0];
+      const av = $('outAvatar');
+      av.textContent = first ? first[1].avatar || '🙂' : '📞';
+      av.style.setProperty('--h', first ? hue(first[0]) : 190);
+      $('outName').textContent = names(inv.map(([, x]) => x.name)) || '…';
+    }
+  }
+
+  // Klocka, speltid, samtalstid, vem pratar
+  setInterval(() => {
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    $('clock').textContent = `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+    $('session').textContent = fmt(Date.now() - appStart, true);
+    if (call && call.started) $('callTimer').textContent = fmt(Date.now() - call.started);
+  }, 250);
+  setInterval(() => {
+    if (!call || call.phase !== 'in') return;
+    if (call.stream && call.meAvatar) {
+      if (!call.meAnalyser) call.meAnalyser = analyser(call.stream);
+      call.meAvatar.classList.toggle('talk', !call.muted && level(call.meAnalyser) > 0.08);
+    }
+    for (const l of call.links.values()) if (l.analyser && l.avatarEl) l.avatarEl.classList.toggle('talk', level(l.analyser) > 0.08);
+  }, 120);
+
+  // ---------- Speltimer ----------
+  const timer = { totalMs: 20 * 60000, remainingMs: 20 * 60000, running: false, endAt: 0, fired: false };
+  const RING_LEN = 2 * Math.PI * 86;
+  $('ringFg').style.strokeDasharray = RING_LEN;
+  (() => { // streck runt urtavlan
+    const g = $('ticks');
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * 2 * Math.PI, r1 = i % 5 ? 96 : 93, r2 = 99;
+      const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      ln.setAttribute('x1', 100 + r1 * Math.cos(a)); ln.setAttribute('y1', 100 + r1 * Math.sin(a));
+      ln.setAttribute('x2', 100 + r2 * Math.cos(a)); ln.setAttribute('y2', 100 + r2 * Math.sin(a));
+      g.appendChild(ln);
+    }
+  })();
+  const remaining = () => timer.running ? Math.max(0, timer.endAt - Date.now()) : timer.remainingMs;
+
+  function drawTimer() {
+    const rem = remaining();
+    $('tDigits').textContent = fmt(rem);
+    const frac = timer.totalMs ? rem / timer.totalMs : 0;
+    $('ringFg').style.strokeDashoffset = RING_LEN * (1 - Math.min(1, frac));
+    const p = $('timerPanel');
+    p.classList.toggle('warn', rem <= 5 * 60000 && rem > 60000 && (timer.running || rem < timer.totalMs));
+    p.classList.toggle('crit', rem <= 60000 && rem > 0 && timer.running);
+    p.classList.toggle('paused', !timer.running && rem < timer.totalMs && rem > 0);
+    $('tLabel').textContent = timer.running ? 'KÖR!' : rem <= 0 ? 'SLUT' : rem < timer.totalMs ? 'PAUS' : 'REDO';
+    $('tStart').textContent = timer.running ? '⏸ Paus' : rem < timer.totalMs && rem > 0 ? '▶ Fortsätt' : '▶ Start';
+    $('tStart').className = (timer.running ? 'b-yellow' : 'b-lime') + ' b-big';
+    if (timer.running && rem <= 0 && !timer.fired) timesUp();
+  }
+  setInterval(drawTimer, 200);
+
+  let lastWarn = 0;
+  setInterval(() => { // pip sista 10 sekunderna
+    const rem = remaining();
+    if (timer.running && rem > 0 && rem <= 10000) {
+      const s = Math.ceil(rem / 1000);
+      if (s !== lastWarn) { lastWarn = s; beep([s <= 3 ? 1320 : 880], 0.08, 0.08, 'square'); }
+    }
+  }, 100);
+
+  let alarmTimer = null;
+  function timesUp() {
+    timer.fired = true; timer.running = false; timer.remainingMs = 0;
+    $('timesUp').classList.remove('hidden');
+    const alarm = () => { for (let i = 0; i < 4; i++) beep([988, 1319], 0.12, 0.15, 'square', i * 0.18); };
+    alarm(); clearInterval(alarmTimer);
+    alarmTimer = setInterval(alarm, 1200);
+    setTimeout(() => clearInterval(alarmTimer), 30000);
+    notify('⏰ Tiden är ute!');
+  }
+  $('timesUpOk').addEventListener('click', () => { clearInterval(alarmTimer); $('timesUp').classList.add('hidden'); });
+
+  function timerShareState() {
+    return { totalMs: timer.totalMs, remainingMs: remaining(), running: timer.running };
+  }
+  function applyTimer(s) {
+    if (!s) return;
+    timer.totalMs = Math.max(60000, Math.min(6 * 3600000, Number(s.totalMs) || timer.totalMs));
+    timer.remainingMs = Math.max(0, Math.min(timer.totalMs, Number(s.remainingMs) || 0));
+    timer.running = !!s.running && timer.remainingMs > 0;
+    timer.endAt = Date.now() + timer.remainingMs;
+    timer.fired = false;
+    drawTimer();
+  }
+  function shareTimer(verb) {
+    drawTimer();
+    if (!call || call.phase !== 'in' || !call.members.size || !$('syncCheck').checked) return;
+    for (const id of call.members.keys()) sendTo(id, { type: 'timer', callId: call.id, state: timerShareState(), verb });
+  }
+  function setTimerTotal(ms) {
+    timer.totalMs = Math.max(60000, Math.min(6 * 3600000, ms));
+    timer.remainingMs = timer.totalMs; timer.running = false; timer.fired = false;
+    localStorage.setItem('lt-timer', String(timer.totalMs));
+  }
+  const saved = Number(localStorage.getItem('lt-timer'));
+  if (saved) setTimerTotal(saved);
+
+  $('tStart').addEventListener('click', () => {
+    clickSound();
+    if (timer.running) { timer.remainingMs = remaining(); timer.running = false; shareTimer('pausade timern ⏸'); return; }
+    if (timer.remainingMs <= 0) timer.remainingMs = timer.totalMs;
+    timer.running = true; timer.fired = false; timer.endAt = Date.now() + timer.remainingMs;
+    beep([660, 990], 0.15, 0.08, 'square');
+    shareTimer('startade timern ▶');
+  });
+  $('tReset').addEventListener('click', () => { clickSound(); setTimerTotal(timer.totalMs); shareTimer('nollställde timern'); });
+  function adjust(deltaMin) {
+    clickSound();
+    if (!timer.running && timer.remainingMs === timer.totalMs) { setTimerTotal(timer.totalMs + deltaMin * 60000); }
+    else {
+      const rem = Math.max(0, remaining() + deltaMin * 60000);
+      timer.totalMs = Math.max(timer.totalMs + deltaMin * 60000, rem, 60000);
+      timer.remainingMs = rem; timer.endAt = Date.now() + rem;
+    }
+    shareTimer(deltaMin > 0 ? 'lade till 5 min' : 'tog bort 5 min');
+  }
+  $('tPlus').addEventListener('click', () => adjust(5));
+  $('tMinus').addEventListener('click', () => adjust(-5));
+  for (const m of [10, 15, 20, 30, 45, 60]) {
+    const b = el('button', 'b-ghost b-sm', `${m} min`);
+    b.addEventListener('click', () => { clickSound(); setTimerTotal(m * 60000); shareTimer(`satte timern på ${m} min`); });
+    $('presets').appendChild(b);
+  }
+  function renderSync() {
+    const inCall = call && call.phase === 'in' && call.members.size;
+    $('syncBox').classList.toggle('hidden', !inCall);
+    $('timerSyncTag').textContent = inCall && $('syncCheck').checked ? '⚡ SYNKAD MED SAMTALET' : '';
+  }
+  $('syncCheck').addEventListener('change', renderSync);
+
+  // ---------- Inspelning ----------
+  // Ljudet fångas med en AudioWorklet, görs om till 16-bitars PCM och skickas till programmet
+  // som skriver WAV-filer i mappen "LAN-telefon inspelningar".
+  const WORKLET = `class R extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('lt-rec',R)`;
+  let rec = null; // { started, tracks: [{ id, node, bus, parts, samples, label }], micStream, micSrc }
+  let workletReady = null;
+
+  async function makeTrack(label, ctx) {
+    const res = await fetch(`/api/rec/start?rate=${ctx.sampleRate}&label=${encodeURIComponent(label)}`, { method: 'POST' });
+    if (!res.ok) throw new Error('Kunde inte skapa filen');
+    const { id, file } = await res.json();
+    const bus = ctx.createGain();
+    const node = new AudioWorkletNode(ctx, 'lt-rec', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    const mute = ctx.createGain(); mute.gain.value = 0;
+    bus.connect(node); node.connect(mute); mute.connect(ctx.destination);
+    const t = { id, file, node, bus, mute, parts: [], samples: 0, label };
+    node.port.onmessage = (e) => { t.parts.push(e.data); t.samples += e.data.length; };
+    t.flushTimer = setInterval(() => flushTrack(t), 1000);
+    return t;
+  }
+  function flushTrack(t) {
+    if (!t.samples) return Promise.resolve();
+    const pcm = new Int16Array(t.samples);
+    let o = 0;
+    for (const p of t.parts) for (let i = 0; i < p.length; i++) { const s = Math.max(-1, Math.min(1, p[i])); pcm[o++] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+    t.parts = []; t.samples = 0;
+    t.sending = (t.sending || Promise.resolve()).then(() =>
+      fetch(`/api/rec/chunk?id=${t.id}`, { method: 'POST', body: pcm.buffer }).catch(() => {}));
+    return t.sending;
+  }
+
+  async function startRec() {
+    const wantMine = $('recMine').checked, wantAll = $('recAll').checked;
+    if (!wantMine && !wantAll) return toast('Välj vad du vill spela in', 'var(--orange)');
+    const ctx = audioCtx();
+    try {
+      if (!workletReady) workletReady = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+      await workletReady;
+      const micStream = await getMic();
+      rec = { started: Date.now(), tracks: [], micStream };
+      rec.micSrc = ctx.createMediaStreamSource(micStream);
+      const who = safe(myName);
+      if (wantMine) { const t = await makeTrack(`${who} röst`, ctx); rec.micSrc.connect(t.bus); rec.tracks.push(t); }
+      if (wantAll) { const t = await makeTrack('alla röster', ctx); t.all = true; rec.micSrc.connect(t.bus); rec.tracks.push(t); rec.allTrack = t; }
+      recRemoteChanged();
+      $('recBtn').classList.add('on');
+      $('recFiles').textContent = 'Spelar in: ' + rec.tracks.map((t) => t.file).join(' + ');
+      beep([880], 0.12, 0.08, 'square');
+    } catch (e) {
+      if (rec) await stopRec(true);
+      toast(e && e.name ? micError(e) : (e.message || 'Kunde inte starta inspelningen'), 'var(--red)');
+    }
+  }
+  const safe = (s) => String(s).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'min';
+
+  // Koppla in/ur de andras röster i "alla"-spåret
+  function recRemoteChanged() {
+    if (!rec || !rec.allTrack) return;
+    const ctx = audioCtx();
+    if (!call) return;
+    for (const l of call.links.values()) {
+      if (l.stream && !l.recSrc) { l.recSrc = ctx.createMediaStreamSource(l.stream); l.recSrc.connect(rec.allTrack.bus); }
+    }
+  }
+
+  async function stopRec(silent) {
+    if (!rec) return;
+    const r = rec; rec = null;
+    $('recBtn').classList.remove('on');
+    $('recTime').textContent = '00:00';
+    if (call) for (const l of call.links.values()) if (l.recSrc) { try { l.recSrc.disconnect(); } catch { /* ignore */ } l.recSrc = null; }
+    try { r.micSrc && r.micSrc.disconnect(); } catch { /* ignore */ }
+    r.micStream.getTracks().forEach((t) => t.stop());
+    const done = [];
+    for (const t of r.tracks) {
+      clearInterval(t.flushTimer);
+      try { t.node.disconnect(); t.mute.disconnect(); } catch { /* ignore */ }
+      await flushTrack(t);
+      await t.sending;
+      const res = await fetch(`/api/rec/stop?id=${t.id}`, { method: 'POST' }).then((x) => x.json()).catch(() => null);
+      if (res && res.file) done.push(res.file);
+    }
+    if (!silent && done.length) {
+      $('recFiles').textContent = 'Sparat: ' + done.join(' + ');
+      toast('💾 Inspelningen är sparad!', 'var(--lime)');
+    }
+  }
+  $('recBtn').addEventListener('click', () => (rec ? stopRec() : startRec()));
+  setInterval(() => { if (rec) $('recTime').innerHTML = `<span class="live">● REC</span> ${fmt(Date.now() - rec.started)}`; }, 250);
+  $('openFolder').addEventListener('click', () => fetch('/api/open-folder', { method: 'POST' }));
+
+  // ---------- Notiser och skärmvakt ----------
+  function notify(text) {
+    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const n = new Notification('LAN-telefon', { body: text, requireInteraction: true });
+    n.onclick = () => { window.focus(); n.close(); };
+  }
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      else if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch { /* inte så noga */ }
+  }
+
+  // ---------- Profil ----------
+  let pickAvatar = myAvatar;
+  function openSetup() {
+    $('nameInput').value = myName;
+    pickAvatar = myAvatar;
+    const g = $('avatarGrid'); g.innerHTML = '';
+    for (const a of AVATARS) {
+      const b = el('button', a === pickAvatar ? 'sel' : '', a);
+      b.addEventListener('click', () => { pickAvatar = a; for (const x of g.children) x.classList.toggle('sel', x === b); clickSound(); });
+      g.appendChild(b);
+    }
+    $('setup').classList.remove('hidden');
+    setTimeout(() => $('nameInput').focus(), 0);
+  }
+  function saveSetup() {
+    const n = $('nameInput').value.trim();
+    if (!n) { $('nameInput').focus(); return; }
+    myName = n.slice(0, 24); myAvatar = pickAvatar;
+    localStorage.setItem('lt-name', myName); localStorage.setItem('lt-avatar', myAvatar);
+    $('setup').classList.add('hidden');
+    ready = true;
+    renderMe(); hello();
+    audioCtx(); checkSoundGate();
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    joinSound();
+  }
+  function renderMe() {
+    $('meName').textContent = myName || '—';
+    const a = $('meAvatar'); a.textContent = myAvatar; a.style.setProperty('--h', hue(myId || myName));
+  }
+  $('setupGo').addEventListener('click', saveSetup);
+  $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveSetup(); });
+  $('meCard').addEventListener('click', () => { if (!call) openSetup(); });
+
+  // ---------- Knappar ----------
+  $('btnAnswer').addEventListener('click', answer);
+  $('btnDecline').addEventListener('click', hangup);
+  $('btnCancel').addEventListener('click', hangup);
+  $('btnHangup').addEventListener('click', hangup);
+  $('btnMute').addEventListener('click', () => {
+    if (!call || !call.stream) return;
+    call.muted = !call.muted;
+    call.stream.getAudioTracks().forEach((t) => { t.enabled = !call.muted; });
+    clickSound(); renderCall();
+  });
+  $('ipAdd').addEventListener('click', () => {
+    const v = $('ipInput').value.trim();
+    if (!/^[\w.-]+(:\d{1,5})?$/.test(v)) return toast('Skriv en IP-adress, t.ex. 192.168.1.23', 'var(--orange)');
+    local({ type: 'addPeer', addr: v });
+    $('ipInput').value = '';
+    toast(`Letar efter ${v}…`, 'var(--cyan)');
+  });
+
+  // ---------- Start ----------
+  if (myName) { ready = true; renderMe(); setTimeout(checkSoundGate, 300); } else openSetup();
+  renderAll(); drawTimer();
+  connect();
+})();
+</script>
+</body>
+</html>
