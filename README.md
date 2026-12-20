@@ -5,6 +5,7 @@ Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra sj�
 - **Samtal och gruppsamtal** (upp till 8), volym per person, ljudet går direkt mellan datorerna
 - **Speltimer** (20 min från början) som kan gälla alla i samtalet
 - **Klocka** och **speltid** sedan programmet startade
+- **Automatiska uppdateringar** från GitHub Releases (kontrolleras med SHA-256)
 - **Röstinspelning** till WAV, bara din röst eller alla, att lägga ovanpå filmer
 
 ## Ladda ner
@@ -21,6 +22,10 @@ Varje dator kör en liten lokal server (`app/main.js`) som
 - sparar inspelningar som WAV i `Dokument\Squad Radio inspelningar`.
 
 Ljudet går med WebRTC direkt mellan fönstren.
+
+`app/updater.js` frågar `releases/latest` vid start och var fjärde timme. En nyare `SquadRadio.exe`
+laddas ner till `%LOCALAPPDATA%\Squad Radio\uppdatering`, kontrolleras mot `SquadRadio.exe.sha256`
+och byts in vid nästa start eller med knappen "Uppdatera nu".
 
 ## Utveckla
 

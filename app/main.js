@@ -17,7 +17,8 @@ const crypto = require('crypto');
 const { spawn, exec } = require('child_process');
 const { WebSocketServer } = require('ws');
 
-const VERSION = '2.0.0';
+const VERSION = require('../package.json').version;
+const { createUpdater } = require('./updater');
 const PORT = Number(process.env.LT_PORT || 47800); // appens port (TCP)
 const DISCOVERY_PORT = Number(process.env.LT_DISCOVERY_PORT || 47801); // hitta varandra (UDP)
 const BEACON_MS = 2000;
@@ -43,6 +44,16 @@ function log(...args) {
   try { fs.appendFileSync(logFile, line); } catch { /* ignore */ }
 }
 try { if (fs.statSync(logFile).size > 1e6) fs.unlinkSync(logFile); } catch { /* ignore */ }
+
+// ---------- Uppdateringar ----------
+const updater = createUpdater({
+  version: VERSION, dataDir, exePath: process.execPath, log,
+  enabled: !!sea && (IS_WIN || !!process.env.LT_UPDATE_API) && !process.env.LT_NO_UPDATE,
+});
+let updateReady = null;
+if (!process.env.LT_CHILD && updater.applyAtStartup()) {
+  process.exit(0); // den nya versionen har startats
+}
 
 // ---------- Starta dolt på Windows (inget svart fönster) ----------
 if (IS_WIN && sea && !process.env.LT_CHILD && !process.env.LT_CONSOLE) {
@@ -317,7 +328,7 @@ wss.on('connection', (ws, req) => {
   uiSockets.add(ws);
   lastUi = Date.now();
   ws.send(JSON.stringify({
-    type: 'welcome', id: me.id, version: VERSION, recDir,
+    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady,
     addresses: lanAddresses().map((a) => a.address), port: PORT,
   }));
   ws.send(JSON.stringify({ type: 'peers', peers: peerList() }));
@@ -343,6 +354,18 @@ wss.on('connection', (ws, req) => {
       case 'addPeer': {
         const addr = clip(m.addr, 64).trim();
         if (/^[\w.-]+(:\d{1,5})?$/.test(addr)) { manualAddrs.add(addr); saveManual(); pollManual(); }
+        break;
+      }
+      case 'installUpdate': {
+        const v = updater.installNow();
+        if (v) {
+          notifyUi({ type: 'updating', version: v });
+          server.close();
+          udp.close();
+          setTimeout(() => process.exit(0), 300);
+        } else {
+          notifyUi({ type: 'updateFailed' });
+        }
         break;
       }
       case 'removePeer':
@@ -408,7 +431,15 @@ function alreadyRunning(cb) {
   req.on('timeout', () => { req.destroy(); cb(false); });
 }
 
-alreadyRunning((running) => {
+// Efter "Uppdatera nu": vänta tills den gamla versionen har släppt porten
+function waitForFreePort(cb, tries = 30) {
+  alreadyRunning((running) => {
+    if (!running || tries <= 0) return cb();
+    setTimeout(() => waitForFreePort(cb, tries - 1), 500);
+  });
+}
+
+(process.env.LT_UPDATED ? waitForFreePort : (cb) => cb())(() => alreadyRunning((running) => {
   if (running) {
     log('Squad Radio kör redan, öppnar fönstret.');
     openWindow();
@@ -418,6 +449,13 @@ alreadyRunning((running) => {
   server.on('error', (e) => { log('Kunde inte starta:', e.message); process.exit(1); });
   server.listen(PORT, '0.0.0.0', () => {
     log(`Squad Radio ${VERSION} kör på port ${PORT}. Adresser: ${lanAddresses().map((a) => a.address).join(', ') || '-'}`);
-    openWindow();
+    if (process.env.LT_UPDATED) {
+      // Det gamla fönstret kopplar upp sig igen av sig självt. Öppna bara ett nytt om det inte gör det.
+      launchedWindow = true;
+      setTimeout(() => { if (!uiSockets.size) openWindow(); }, 6000);
+    } else {
+      openWindow();
+    }
+    updater.start((v) => { updateReady = v; notifyUi({ type: 'update', version: v }); });
   });
-});
+}));

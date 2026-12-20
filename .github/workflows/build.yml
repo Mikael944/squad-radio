@@ -31,6 +31,9 @@ jobs:
           mkdir -p pkg/SquadRadio
           cp dist/SquadRadio.exe "docs/LÄS MIG.txt" pkg/SquadRadio/
           cd pkg && zip -qr9 ../SquadRadio.zip SquadRadio
+          cd ..
+          cp dist/SquadRadio.exe SquadRadio.exe
+          sha256sum SquadRadio.exe > SquadRadio.exe.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: SquadRadio
@@ -46,7 +49,11 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           overwrite_files: true
-          files: SquadRadio.zip
+          files: |
+            SquadRadio.zip
+            SquadRadio.exe
+            SquadRadio.exe.sha256
           body: |
             Ladda ner **SquadRadio.zip**, packa upp och starta **SquadRadio.exe**.
             Läs "LÄS MIG.txt" i zip-filen första gången.
+            Har du redan Squad Radio uppdaterar programmet sig självt.

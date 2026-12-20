@@ -34,6 +34,12 @@ Filerna sparas som WAV i Dokument\Squad Radio inspelningar ("Öppna mappen").
 Tips: starta röstinspelningen samtidigt som filminspelningen, så är det lätt att
 lägga ljudet rätt i videoprogrammet.
 
+UPPDATERINGAR
+Squad Radio kollar själv efter nya versioner och laddar ner dem i bakgrunden.
+När en ny version är klar syns en grön ruta "NY VERSION" uppe till höger:
+klicka "Uppdatera nu" (går inte mitt i ett samtal eller en inspelning).
+Annars installeras den automatiskt nästa gång du startar programmet.
+
 OM NÅGON INTE SYNS
 - Kolla att båda datorerna är på samma nätverk och att nätverket är "Privat" i Windows.
 - Tillåt Squad Radio i Windows brandvägg (Privata nätverk).
