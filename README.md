@@ -31,4 +31,4 @@ LT_PORT=47811 LT_NO_WINDOW=1 npm start   # extra instans för test
 ```
 
 Bygga exe: `node scripts/build-exe.js <node.exe för Windows i samma version>`.
-En ny version släpps automatiskt när man pushar en tagg, t.ex. `git tag v2.0.1 && git push --tags`.
+En ny release byggs automatiskt vid varje push till `main`. Taggen tas från `version` i `package.json`; höj den för att få en ny version (samma version skrivs över).

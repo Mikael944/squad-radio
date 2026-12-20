@@ -2,7 +2,8 @@ name: Bygg Windows-exe
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['app/**', 'scripts/**', 'docs/**', 'package.json', 'package-lock.json', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,10 +35,17 @@ jobs:
         with:
           name: SquadRadio
           path: SquadRadio.zip
-      - name: Släpp ny version
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Versionsnummer från package.json
+        id: ver
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Släpp version (skapas eller uppdateras)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Squad Radio ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          overwrite_files: true
           files: SquadRadio.zip
           body: |
             Ladda ner **SquadRadio.zip**, packa upp och starta **SquadRadio.exe**.
