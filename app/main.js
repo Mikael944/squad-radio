@@ -137,6 +137,7 @@ function upsertPeer(info, ip, manual) {
   const changed = !old || old.name !== p.name || old.avatar !== p.avatar || old.busy !== p.busy || old.ip !== p.ip || old.port !== p.port;
   peers.set(p.id, p);
   if (changed) pushPeers();
+  if (!old) pullChat(p); // ny dator: hämta det vi har missat i chatten
 }
 
 function beaconPayload() {
@@ -213,6 +214,131 @@ function peerList() {
 }
 function pushPeers() { notifyUi({ type: 'peers', peers: peerList() }); }
 
+// ---------- Chatt ----------
+// Varje dator sparar chatten själv. Nya meddelanden skickas till alla som är online,
+// och när en dator dyker upp hämtar vi dess historik och slår ihop den med vår.
+const CHAT_MAX = 500;
+const chatFile = path.join(dataDir, 'chatt.json');
+let chat = [];
+try { chat = JSON.parse(fs.readFileSync(chatFile, 'utf8')).filter(validChat); } catch { chat = []; }
+const chatIds = new Set(chat.map((m) => m.id));
+
+// ---------- Bilder och videoklipp ----------
+const mediaDir = path.join(dataDir, 'media');
+fs.mkdirSync(mediaDir, { recursive: true });
+const MEDIA_TYPES = {
+  'image/png': ['png', 'image', 20e6], 'image/jpeg': ['jpg', 'image', 20e6], 'image/webp': ['webp', 'image', 20e6],
+  'image/gif': ['gif', 'image', 20e6], 'video/webm': ['webm', 'video', 200e6], 'video/mp4': ['mp4', 'video', 200e6],
+};
+const savedDir = path.join(path.dirname(recDir), 'Squad Radio bilder och klipp');
+const validMediaId = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
+const mediaPath = (att) => path.join(mediaDir, `${att.id}.${MEDIA_TYPES[att.mime][0]}`);
+function validAtt(a) {
+  return a && validMediaId(a.id) && MEDIA_TYPES[a.mime] && Number.isFinite(a.size) && a.size > 0 && a.size <= MEDIA_TYPES[a.mime][2];
+}
+const haveMedia = (att) => { try { return fs.statSync(mediaPath(att)).size === att.size; } catch { return false; } };
+const downloading = new Set();
+// Hämta bilagan från den dator som gav oss meddelandet
+function fetchMedia(att, p) {
+  if (!p || haveMedia(att) || downloading.has(att.id)) return;
+  downloading.add(att.id);
+  const final = mediaPath(att), part = `${final}.part`;
+  const done = (ok) => {
+    downloading.delete(att.id);
+    if (ok) { fs.renameSync(part, final); notifyUi({ type: 'mediaReady', id: att.id }); } else { fs.rmSync(part, { force: true }); }
+  };
+  const req = http.get({ host: p.ip, port: p.port, path: `/api/media/${att.id}`, agent, timeout: 15000 }, (res) => {
+    if (res.statusCode !== 200) { res.resume(); return done(false); }
+    const out = fs.createWriteStream(part);
+    let size = 0;
+    res.on('data', (d) => { size += d.length; if (size > att.size) req.destroy(); });
+    res.pipe(out);
+    out.on('finish', () => done(size === att.size));
+    out.on('error', () => done(false));
+    res.on('error', () => done(false));
+  });
+  req.on('error', () => done(false));
+  req.on('timeout', () => req.destroy());
+}
+
+function validChat(m) {
+  return m && typeof m.id === 'string' && m.id.length <= 32 && typeof m.text === 'string'
+    && (m.text.length || validAtt(m.att)) && m.text.length <= 500 && Number.isFinite(m.ts) && typeof m.name === 'string';
+}
+function cleanChat(m) {
+  const c = { id: clip(m.id, 32), ts: Math.round(m.ts), name: clip(m.name, 24), avatar: clip(m.avatar, 8), text: clip(m.text, 500) };
+  if (validAtt(m.att)) c.att = { id: m.att.id, mime: m.att.mime, size: m.att.size, kind: MEDIA_TYPES[m.att.mime][1] };
+  return c;
+}
+// Till appfönstret: tala om vilka bilagor som finns här
+const forUi = (m) => (m.att ? { ...m, att: { ...m.att, ready: haveMedia(m.att) } } : m);
+const chatForUi = () => chat.map(forUi);
+let chatSaveTimer = null;
+function saveChat() {
+  clearTimeout(chatSaveTimer);
+  chatSaveTimer = setTimeout(() => {
+    try { fs.writeFileSync(chatFile, JSON.stringify(chat)); } catch (e) { log('Kunde inte spara chatten:', e.message); }
+  }, 300);
+}
+// Lägg till meddelanden vi inte har. Returnerar de nya.
+function mergeChat(list, source) {
+  const added = [];
+  for (const raw of list || []) {
+    if (!validChat(raw) || chatIds.has(raw.id)) continue;
+    const m = cleanChat(raw);
+    chatIds.add(m.id);
+    chat.push(m);
+    added.push(m);
+    if (m.att && source) fetchMedia(m.att, source);
+  }
+  if (!added.length) return added;
+  chat.sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
+  if (chat.length > CHAT_MAX) {
+    for (const m of chat.splice(0, chat.length - CHAT_MAX)) {
+      chatIds.delete(m.id);
+      if (m.att) fs.rm(mediaPath(m.att), { force: true }, () => {});
+    }
+  }
+  saveChat();
+  return added;
+}
+function postJson(p, pathName, obj) {
+  const body = JSON.stringify(obj);
+  const req = http.request({
+    host: p.ip, port: p.port, path: pathName, method: 'POST', agent, timeout: 4000,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+  }, (res) => res.resume());
+  req.on('error', () => {});
+  req.on('timeout', () => req.destroy());
+  req.end(body);
+}
+function pullChat(p) {
+  const req = http.get({ host: p.ip, port: p.port, path: '/api/chat', agent, timeout: 4000 }, (res) => {
+    const chunks = []; let size = 0;
+    res.on('data', (d) => { size += d.length; if (size > 2e6) req.destroy(); else chunks.push(d); });
+    res.on('end', () => {
+      try {
+        const list = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const added = mergeChat(list, p);
+        // Bilagor vi har meddelandet till men inte filen (t.ex. avbruten nedladdning)
+        for (const m of chat) if (m.att && !haveMedia(m.att) && list.some((x) => x.id === m.id)) fetchMedia(m.att, p);
+        if (added.length) notifyUi({ type: 'chatHistory', messages: chatForUi(), newCount: added.length });
+      } catch { /* ignore */ }
+    });
+  });
+  req.on('error', () => {});
+  req.on('timeout', () => req.destroy());
+}
+function sendChat(text, att) {
+  text = String(text || '').trim().slice(0, 500);
+  if (att && !(validAtt(att) && haveMedia(att))) att = null;
+  if ((!text && !att) || !me.name) return;
+  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: me.name, avatar: me.avatar, text, att });
+  mergeChat([m]);
+  notifyUi({ type: 'chat', msg: forUi(m), mine: true });
+  for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
+}
+
 // ---------- Inspelningar (WAV) ----------
 const recordings = new Map(); // id -> { fd, file, bytes, rate }
 function wavHeader(dataBytes, rate) {
@@ -259,6 +385,34 @@ const server = http.createServer((req, res) => {
   // Öppet för andra datorer på nätverket
   if (url.pathname === '/api/info') return json(res, 200, beaconPayload());
   if (url.pathname === '/api/ping') return json(res, 200, { ok: true, app: 'squad-radio' });
+  if (url.pathname === '/api/chat' && req.method === 'GET') return json(res, 200, chat);
+  if (url.pathname === '/api/chat' && req.method === 'POST') {
+    return readBody(req, 16 * 1024, (buf) => {
+      try {
+        const { msg, from, port } = JSON.parse(buf.toString('utf8'));
+        const source = (from && peers.get(from)) || { ip: cleanIp(req.socket.remoteAddress), port: Number(port) || PORT };
+        for (const m of mergeChat([msg], source)) notifyUi({ type: 'chat', msg: forUi(m) });
+      } catch { /* ignore */ }
+      json(res, 200, { ok: true });
+    });
+  }
+  const mm = url.pathname.match(/^\/(?:api\/media|media)\/([0-9a-f]{16})$/);
+  if (mm && req.method === 'GET') {
+    const m = chat.find((x) => x.att && x.att.id === mm[1]);
+    if (!m || !haveMedia(m.att)) { res.writeHead(404); return res.end(); }
+    const file = mediaPath(m.att), size = m.att.size;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    const headers = { 'Content-Type': m.att.mime, 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=86400' };
+    if (range && (range[1] || range[2])) { // video-spolning
+      const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+      const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start >= size || start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': size });
+    return fs.createReadStream(file).pipe(res);
+  }
   if (url.pathname === '/api/msg' && req.method === 'POST') {
     return readBody(req, 256 * 1024, (buf) => {
       let m;
@@ -314,6 +468,33 @@ const server = http.createServer((req, res) => {
     recordings.delete(id);
     return json(res, 200, { ok: true, file: path.basename(r.file), seconds: r.bytes / 2 / r.rate });
   }
+  if (url.pathname === '/api/upload' && req.method === 'POST') {
+    const mime = String(url.searchParams.get('mime') || '').split(';')[0];
+    const t = MEDIA_TYPES[mime];
+    if (!t) return json(res, 415, { error: 'Den filtypen går inte att skicka' });
+    const id = crypto.randomBytes(8).toString('hex');
+    const file = path.join(mediaDir, `${id}.${t[0]}`);
+    const out = fs.createWriteStream(file);
+    let size = 0, tooBig = false;
+    req.on('data', (d) => { size += d.length; if (size > t[2] && !tooBig) { tooBig = true; req.unpipe(out); out.destroy(); } });
+    req.pipe(out);
+    req.on('end', () => {
+      if (tooBig) { fs.rmSync(file, { force: true }); return json(res, 413, { error: `För stor fil (max ${t[2] / 1e6} MB)` }); }
+      out.on('close', () => json(res, 200, { id, mime, size, kind: t[1] }));
+      out.end();
+    });
+    return;
+  }
+  if (url.pathname === '/api/save-media' && req.method === 'POST') {
+    const id = url.searchParams.get('id');
+    const m = chat.find((x) => x.att && x.att.id === id);
+    if (!m || !haveMedia(m.att)) return json(res, 404, {});
+    fs.mkdirSync(savedDir, { recursive: true });
+    const dest = path.join(savedDir, `${stamp()} ${safeName(m.name)}.${MEDIA_TYPES[m.att.mime][0]}`);
+    fs.copyFileSync(mediaPath(m.att), dest);
+    openFolder(savedDir);
+    return json(res, 200, { file: path.basename(dest) });
+  }
   if (url.pathname === '/api/open-folder' && req.method === 'POST') {
     openFolder(recDir);
     return json(res, 200, { ok: true });
@@ -332,6 +513,7 @@ wss.on('connection', (ws, req) => {
     addresses: lanAddresses().map((a) => a.address), port: PORT,
   }));
   ws.send(JSON.stringify({ type: 'peers', peers: peerList() }));
+  ws.send(JSON.stringify({ type: 'chatHistory', messages: chatForUi() }));
 
   ws.on('message', (raw) => {
     let m;
@@ -345,6 +527,9 @@ wss.on('connection', (ws, req) => {
         if (first) pollManual();
         break;
       }
+      case 'chat':
+        sendChat(m.text, m.att);
+        break;
       case 'status':
         if (me.busy !== !!m.busy) { me.busy = !!m.busy; sendBeacon(); }
         break;

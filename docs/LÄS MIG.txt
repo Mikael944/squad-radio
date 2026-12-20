@@ -26,6 +26,17 @@ När tiden är ute kan man trycka "↻ En runda till".
 När ni är i samtal gäller timern alla i samtalet (kan stängas av med rutan under).
 Sista minuten blir den röd, sista 10 sekunderna piper den och vid noll larmar den.
 
+CHATT, SKÄRMBILDER OCH KLIPP
+Chatten till höger syns för alla som kör Squad Radio på nätverket. Den sparas på
+varje dator, och den som startar senare får det som skrivits medan den var borta.
+  📸 Skärmbild = välj skärm eller fönster, sedan Skicka.
+  🎬 Klipp     = spelar in skärmen (max 60 sek). Klicka igen för att sluta.
+  📎           = skicka en bild eller ett videoklipp från datorn (max 200 MB).
+Du kan också klistra in en bild (Ctrl+V, t.ex. efter Win+Shift+S) eller dra in
+en fil, t.ex. ett klipp från Xbox Game Bar (Win+Alt+R).
+Klicka på en bild för att se den stort. "Spara på datorn" lägger en kopia i
+Dokument\Squad Radio bilder och klipp.
+
 SPELA IN RÖSTER
 Klicka på den röda knappen för att spela in, klicka igen för att sluta.
   - "Min röst" = bara du.

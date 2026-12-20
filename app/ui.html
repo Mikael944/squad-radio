@@ -47,7 +47,14 @@
 
   /* ---------- Layout ---------- */
   .app { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 14px; padding: 14px; }
-  .main { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; gap: 14px; min-height: 0; }
+  .main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr minmax(280px, 360px); gap: 14px; min-height: 0; }
+  @media (max-width: 1180px) {
+    body { overflow: auto; }
+    .app { height: auto; min-height: 100%; }
+    .main { grid-template-columns: minmax(290px, 360px) 1fr; }
+    .main > .left, .right { min-height: 640px; }
+    .chat { grid-column: 1 / -1; height: 480px; }
+  }
   .right { display: grid; grid-template-rows: 1fr auto; gap: 14px; min-height: 0; }
   @media (max-width: 900px) {
     body { overflow: auto; }
@@ -166,7 +173,9 @@
   .timer.paused .tDigits { opacity: .55; }
   @keyframes pulse { to { transform: scale(1.06); } }
   @keyframes blink { 50% { opacity: .2; } }
-  .tBtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  .tBtns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  .tBtns .b-big { font-size: clamp(14px, 1.35vw, 22px); padding: 12px clamp(10px, 1.2vw, 26px); }
+  .presets .b-sm { font-size: 12px; padding: 6px 10px; }
   .customTime { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 10px; font-weight: 800; color: var(--dim); }
   .customTime input { font: inherit; font-size: 22px; font-weight: 900; width: 96px; padding: 6px 10px; text-align: center;
     color: var(--text); background: #0d0c2a; border: 2px solid var(--cyan); outline: none; user-select: text; }
@@ -191,6 +200,44 @@
   .recInfo label { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 14px; cursor: pointer; }
   .recInfo input { width: 17px; height: 17px; accent-color: var(--red); }
   .recFiles { font-size: 12px; color: var(--dim); margin-top: 6px; max-height: 38px; overflow: hidden; font-weight: 600; }
+
+  /* ---------- Chatt ---------- */
+  .chat { display: flex; flex-direction: column; position: relative; }
+  .chatList { flex: 1; overflow-y: auto; margin: 0 -8px; padding: 0 8px; user-select: text; min-height: 0; }
+  .cmsg { display: flex; gap: 9px; margin-bottom: 10px; align-items: flex-start; }
+  .cmsg .avatar { --size: 32px; margin-top: 2px; }
+  .cmsg .body { min-width: 0; flex: 1; }
+  .cmsg .meta { font-size: 12px; color: var(--dim); }
+  .cmsg .meta b { font-size: 14px; margin-right: 6px; }
+  .cmsg .txt { background: var(--panel2); padding: 7px 10px; margin-top: 2px; display: inline-block; max-width: 100%;
+    overflow-wrap: anywhere; white-space: pre-wrap; font-weight: 600; border-left: 3px solid var(--hue, var(--cyan)); }
+  .cmsg.mine .txt { background: #23205e; }
+  .cmsg.big .txt { font-size: 30px; background: none; border: 0; padding: 0; }
+  .media { margin-top: 4px; max-width: 100%; }
+  .media img, .media video { display: block; max-width: 100%; max-height: 220px; border: 2px solid var(--line); background: #000; }
+  .media img { cursor: zoom-in; }
+  .media .wait { padding: 18px; background: var(--panel2); color: var(--dim); font-size: 13px; }
+  .media .save { font-size: 12px; color: var(--cyan); cursor: pointer; margin-top: 3px; display: inline-block; }
+  .dayline { text-align: center; font-size: 11px; letter-spacing: .2em; color: var(--dim); margin: 10px 0; font-weight: 900; }
+  .chatTools { display: flex; gap: 6px; margin-top: 8px; }
+  .chatTools button { flex: 1; padding: 8px 6px; }
+  .chatTools button.rec { background: var(--red); color: #fff; animation: blink 1s steps(2) infinite; }
+  .emojiBar { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+  .emojiBar { flex-wrap: nowrap; }
+  .emojiBar button { clip-path: none; background: #1a1846; padding: 4px 0; flex: 1; min-width: 0; font-size: 16px; letter-spacing: 0; color: var(--text); }
+  .chatInput { display: flex; gap: 6px; margin-top: 6px; }
+  .chatInput input { padding: 10px 12px; }
+  .chatInput button { padding: 0 16px; font-size: 18px; }
+  .attPreview { display: flex; gap: 10px; align-items: center; padding: 8px; margin-top: 8px; background: #1d1a55; border: 1px solid var(--cyan); }
+  .attThumb img, .attThumb video { width: 74px; height: 50px; object-fit: cover; display: block; }
+  .attInfo { flex: 1; min-width: 0; }
+  .attInfo b { display: block; font-size: 14px; }
+  .attInfo small { color: var(--dim); font-size: 12px; }
+  .dropHint { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 26px; font-weight: 900;
+    background: rgba(0, 240, 255, .15); border: 3px dashed var(--cyan); }
+  .chat.drag .dropHint { display: flex; }
+  #lightbox { cursor: zoom-out; }
+  #lightbox img { max-width: 94vw; max-height: 92vh; box-shadow: 0 0 40px rgba(0, 240, 255, .4); }
 
   /* ---------- Overlays ---------- */
   .overlay {
@@ -319,8 +366,35 @@
         </div>
       </div>
     </div>
+
+    <!-- Chatt -->
+    <div class="panel chat" id="chatPanel">
+      <div class="ptitle">💬 Chatt <span class="tag" id="chatTag"></span></div>
+      <div class="chatList" id="chatList"></div>
+      <div class="attPreview hidden" id="attPreview">
+        <div class="attThumb" id="attThumb"></div>
+        <div class="attInfo"><b id="attTitle"></b><small id="attSize"></small></div>
+        <button class="b-lime b-sm" id="attSend">Skicka</button>
+        <button class="b-ghost b-sm" id="attCancel">✖</button>
+      </div>
+      <div class="chatTools">
+        <button class="b-ghost b-sm" id="btnShot" title="Ta en skärmbild och skicka">📸 Skärmbild</button>
+        <button class="b-ghost b-sm" id="btnClip" title="Spela in skärmen (max 60 sek) och skicka">🎬 Klipp</button>
+        <button class="b-ghost b-sm" id="btnFile" title="Skicka en bild eller ett videoklipp">📎</button>
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" class="hidden">
+      </div>
+      <div class="emojiBar" id="emojiBar"></div>
+      <div class="chatInput">
+        <input type="text" id="chatInput" maxlength="300" placeholder="Skriv något…" autocomplete="off">
+        <button class="b-lime" id="chatSend">➤</button>
+      </div>
+      <div class="dropHint" id="dropHint">Släpp filen här 📥</div>
+    </div>
   </div>
 </div>
+
+<!-- Stor bild -->
+<div class="overlay hidden" id="lightbox"><img id="lightImg" alt=""></div>
 
 <!-- Första gången: namn + figur -->
 <div class="overlay setup hidden" id="setup">
@@ -456,6 +530,9 @@
         break;
       }
       case 'msg': onPeerMsg(m.from, m.msg || {}); break;
+      case 'chatHistory': chatMsgs = m.messages || []; renderChat(); if (m.newCount) chatPing(m.newCount); break;
+      case 'chat': addChat(m.msg, m.mine); break;
+      case 'mediaReady': for (const c of chatMsgs) if (c.att && c.att.id === m.id) { c.att.ready = true; rerenderChatMsg(c); } break;
       case 'update': showUpdate(m.version); toast(`⬆ Version ${m.version} är nedladdad!`, 'var(--lime)'); break;
       case 'updating': toast('Uppdaterar… vänta några sekunder', 'var(--lime)'); $('updBtn').disabled = true; break;
       case 'updateFailed': toast('Uppdateringen gick inte. Ladda ner senaste versionen från GitHub.', 'var(--red)'); break;
@@ -1147,6 +1224,245 @@
   $('recBtn').addEventListener('click', () => (rec ? stopRec() : startRec()));
   setInterval(() => { if (rec) $('recTime').innerHTML = `<span class="live">● REC</span> ${fmt(Date.now() - rec.started)}`; }, 250);
   $('openFolder').addEventListener('click', () => fetch('/api/open-folder', { method: 'POST' }));
+
+  // ---------- Chatt ----------
+  let chatMsgs = [];
+  let unread = 0;
+  const EMOJIS = ['😂', '🔥', '👍', '💀', '😎', '🎮', '🏆', '😡', 'GG', 'EZ'];
+  const hm = (ts) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const dayOf = (ts) => new Date(ts).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const isEmojiOnly = (t) => t.length <= 8 && /^(\p{Extended_Pictographic}|\u200d|\ufe0f|\p{Emoji_Modifier}|\s)+$/u.test(t);
+  const fmtSize = (b) => b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`;
+
+  function chatMsgEl(c) {
+    const mine = c.name === myName && c.avatar === myAvatar;
+    const row = el('div', 'cmsg' + (mine ? ' mine' : '') + (c.text && !c.att && isEmojiOnly(c.text) ? ' big' : ''));
+    row.dataset.id = c.id;
+    row.style.setProperty('--hue', `hsl(${hue(c.name)} 90% 60%)`);
+    const body = el('div', 'body');
+    const meta = el('div', 'meta');
+    const nm = el('b', '', c.name); nm.style.color = `hsl(${hue(c.name)} 90% 70%)`;
+    meta.append(nm, document.createTextNode(hm(c.ts)));
+    body.appendChild(meta);
+    if (c.text) body.appendChild(el('div', 'txt', c.text));
+    if (c.att) {
+      const box = el('div', 'media');
+      if (!c.att.ready) {
+        box.appendChild(el('div', 'wait', c.att.kind === 'video' ? '⏳ Hämtar videoklipp…' : '⏳ Hämtar bild…'));
+      } else {
+        const src = `/media/${c.att.id}`;
+        if (c.att.kind === 'video') {
+          const v = el('video'); v.src = src; v.controls = true; v.preload = 'metadata';
+          box.appendChild(v);
+        } else {
+          const img = el('img'); img.src = src; img.alt = 'Skärmbild';
+          img.addEventListener('click', () => { $('lightImg').src = src; $('lightbox').classList.remove('hidden'); });
+          box.appendChild(img);
+        }
+        const save = el('span', 'save', '💾 Spara på datorn');
+        save.addEventListener('click', () => fetch(`/api/save-media?id=${c.att.id}`, { method: 'POST' })
+          .then((r) => r.json()).then((r) => r.file && toast(`Sparad: ${r.file}`, 'var(--lime)')).catch(() => {}));
+        box.appendChild(save);
+      }
+      body.appendChild(box);
+    }
+    row.append(avatarEl(c.name, c.avatar), body);
+    return row;
+  }
+  const atBottom = () => { const l = $('chatList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 60; };
+  const toBottom = () => { const l = $('chatList'); l.scrollTop = l.scrollHeight; };
+
+  function renderChat() {
+    const l = $('chatList');
+    l.innerHTML = '';
+    if (!chatMsgs.length) l.appendChild(el('div', 'empty', 'Inga meddelanden än. Säg hej! 👋'));
+    let lastDay = '';
+    for (const c of chatMsgs) {
+      const d = dayOf(c.ts);
+      if (d !== lastDay) { l.appendChild(el('div', 'dayline', d.toUpperCase())); lastDay = d; }
+      l.appendChild(chatMsgEl(c));
+    }
+    toBottom();
+    // bilder laddar in efter hand, håll listan längst ner
+    l.querySelectorAll('img').forEach((i) => i.addEventListener('load', toBottom, { once: true }));
+  }
+  function addChat(c, mine) {
+    if (chatMsgs.some((x) => x.id === c.id)) return;
+    const stick = atBottom() || mine;
+    const last = chatMsgs[chatMsgs.length - 1];
+    chatMsgs.push(c);
+    const l = $('chatList');
+    if (chatMsgs.length === 1) l.innerHTML = '';
+    if (!last || dayOf(last.ts) !== dayOf(c.ts)) l.appendChild(el('div', 'dayline', dayOf(c.ts).toUpperCase()));
+    const node = chatMsgEl(c);
+    l.appendChild(node);
+    if (stick) { toBottom(); node.querySelectorAll('img').forEach((i) => i.addEventListener('load', toBottom, { once: true })); }
+    if (!mine) chatPing(1);
+  }
+  function rerenderChatMsg(c) {
+    const old = $('chatList').querySelector(`[data-id="${c.id}"]`);
+    if (!old) return;
+    const stick = atBottom();
+    const node = chatMsgEl(c);
+    old.replaceWith(node);
+    if (stick) node.querySelectorAll('img, video').forEach((i) => i.addEventListener(i.tagName === 'IMG' ? 'load' : 'loadedmetadata', toBottom, { once: true }));
+  }
+  function chatPing(n) {
+    beep([1320, 1760], 0.07, 0.06, 'triangle');
+    if (document.hidden) { unread += n; document.title = `(${unread}) Squad Radio`; }
+    $('chatTag').textContent = document.hidden ? `${unread} NYA` : '';
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { unread = 0; $('chatTag').textContent = ''; if (!call) document.title = 'Squad Radio'; }
+  });
+
+  function sendText() {
+    if (pendingAtt) return sendAtt();
+    const t = $('chatInput').value.trim();
+    if (!t) return;
+    if (!ready) return openSetup();
+    local({ type: 'chat', text: t });
+    $('chatInput').value = '';
+  }
+  $('chatSend').addEventListener('click', sendText);
+  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+  for (const em of EMOJIS) {
+    const b = el('button', '', em);
+    b.addEventListener('click', () => {
+      const i = $('chatInput');
+      if (/^[A-Z]+$/.test(em)) { if (ready) local({ type: 'chat', text: em }); return; } // GG/EZ skickas direkt
+      i.value += em; i.focus();
+    });
+    $('emojiBar').appendChild(b);
+  }
+  $('lightbox').addEventListener('click', () => $('lightbox').classList.add('hidden'));
+
+  // ---------- Bilagor: skärmbild, klipp, fil ----------
+  const OK_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
+  let pendingAtt = null; // { blob, mime, url }
+  function setPending(blob, mime, title) {
+    mime = (mime || blob.type || '').split(';')[0];
+    if (!OK_TYPES.includes(mime)) return toast('Bara bilder (png/jpg/gif/webp) och video (mp4/webm) går att skicka', 'var(--orange)');
+    const max = mime.startsWith('video') ? 200e6 : 20e6;
+    if (blob.size > max) return toast(`Filen är för stor (max ${max / 1e6} MB)`, 'var(--orange)');
+    clearPending();
+    pendingAtt = { blob, mime, url: URL.createObjectURL(blob) };
+    const th = $('attThumb'); th.innerHTML = '';
+    const m = mime.startsWith('video') ? el('video') : el('img');
+    m.src = pendingAtt.url; if (m.tagName === 'VIDEO') m.muted = true;
+    th.appendChild(m);
+    $('attTitle').textContent = title || (mime.startsWith('video') ? 'Videoklipp' : 'Bild');
+    $('attSize').textContent = fmtSize(blob.size) + ' · skriv gärna något och tryck Skicka';
+    $('attPreview').classList.remove('hidden');
+    $('chatInput').focus();
+  }
+  function clearPending() {
+    if (pendingAtt) URL.revokeObjectURL(pendingAtt.url);
+    pendingAtt = null;
+    $('attPreview').classList.add('hidden');
+    $('attSend').disabled = false; $('attSend').textContent = 'Skicka';
+  }
+  async function sendAtt() {
+    if (!pendingAtt) return;
+    if (!ready) return openSetup();
+    const a = pendingAtt;
+    $('attSend').disabled = true; $('attSend').textContent = 'Skickar…';
+    try {
+      const res = await fetch(`/api/upload?mime=${encodeURIComponent(a.mime)}`, { method: 'POST', body: a.blob });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || 'Uppladdningen misslyckades');
+      local({ type: 'chat', text: $('chatInput').value.trim(), att: r });
+      $('chatInput').value = '';
+      clearPending();
+    } catch (e) {
+      toast(e.message, 'var(--red)');
+      $('attSend').disabled = false; $('attSend').textContent = 'Skicka';
+    }
+  }
+  $('attSend').addEventListener('click', sendAtt);
+  $('attCancel').addEventListener('click', clearPending);
+
+  function displayMedia(opts) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return Promise.reject(new Error('Skärminspelning stöds inte här'));
+    return navigator.mediaDevices.getDisplayMedia(opts);
+  }
+  async function takeScreenshot() {
+    let stream;
+    try {
+      stream = await displayMedia({ video: { frameRate: 5 }, audio: false });
+    } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message, 'var(--red)'); return; }
+    try {
+      const v = el('video'); v.muted = true; v.srcObject = stream;
+      await v.play();
+      await new Promise((r) => setTimeout(r, 300)); // vänta på en hel bildruta
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+      beep([2000], 0.04, 0.06, 'square'); beep([1500], 0.06, 0.05, 'square', 0.05); // "klick"
+      setPending(blob, 'image/jpeg', '📸 Skärmbild');
+    } finally {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+  }
+  $('btnShot').addEventListener('click', takeScreenshot);
+
+  let clip = null; // { rec, stream, chunks, started, timer }
+  const CLIP_MAX = 60;
+  async function toggleClip() {
+    if (clip) return clip.rec.state !== 'inactive' && clip.rec.stop();
+    let stream;
+    try {
+      stream = await displayMedia({ video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } }, audio: true });
+    } catch (e) { if (e.name !== 'NotAllowedError') toast(e.message, 'var(--red)'); return; }
+    const type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4e6 });
+    clip = { rec, stream, chunks: [], started: Date.now() };
+    rec.ondataavailable = (e) => { if (e.data.size) clip.chunks.push(e.data); };
+    rec.onstop = () => {
+      const c = clip; clip = null;
+      clearInterval(c.timer);
+      c.stream.getTracks().forEach((t) => t.stop());
+      $('btnClip').classList.remove('rec'); $('btnClip').textContent = '🎬 Klipp';
+      const blob = new Blob(c.chunks, { type: 'video/webm' });
+      if (blob.size) setPending(blob, 'video/webm', `🎬 Klipp (${Math.round((Date.now() - c.started) / 1000)} sek)`);
+    };
+    stream.getVideoTracks()[0].addEventListener('ended', () => rec.state !== 'inactive' && rec.stop()); // "Sluta dela"
+    rec.start(1000);
+    beep([880], 0.1, 0.07, 'square');
+    $('btnClip').classList.add('rec');
+    clip.timer = setInterval(() => {
+      const left = CLIP_MAX - Math.floor((Date.now() - clip.started) / 1000);
+      $('btnClip').textContent = `⏹ Stopp ${left}`;
+      if (left <= 0) rec.stop();
+    }, 250);
+  }
+  $('btnClip').addEventListener('click', toggleClip);
+  $('btnFile').addEventListener('click', () => $('fileInput').click());
+  $('fileInput').addEventListener('change', () => {
+    const f = $('fileInput').files[0];
+    if (f) setPending(f, f.type, f.name);
+    $('fileInput').value = '';
+  });
+  // Klistra in (t.ex. efter Win+Shift+S) och dra in filer
+  document.addEventListener('paste', (e) => {
+    const item = [...(e.clipboardData || {}).items || []].find((i) => i.kind === 'file');
+    if (!item) return;
+    const f = item.getAsFile();
+    if (f) { e.preventDefault(); setPending(f, f.type, 'Inklistrad bild'); }
+  });
+  const cp = $('chatPanel');
+  let dragDepth = 0;
+  cp.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; cp.classList.add('drag'); });
+  cp.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; cp.classList.remove('drag'); } });
+  cp.addEventListener('dragover', (e) => e.preventDefault());
+  cp.addEventListener('drop', (e) => {
+    e.preventDefault(); dragDepth = 0; cp.classList.remove('drag');
+    const f = e.dataTransfer.files[0];
+    if (f) setPending(f, f.type, f.name);
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault()); // öppna inte filen i fönstret
 
   // ---------- Notiser och skärmvakt ----------
   function notify(text) {
