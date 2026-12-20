@@ -43,12 +43,18 @@ Dokument\Squad Radio bilder och klipp.
 AI-KOMPIS (kräver Ollama)
 Har någon dator Ollama kan den köra en AI-kompis i chatten:
 ⚙ (uppe till höger) -> kryssa i "Kör AI-kompisen från den här datorn" ->
-"Hämta modeller" -> välj modell, namn och personlighet -> Spara.
+"Hämta modeller" -> välj modell och personlighet -> Spara.
+Standard är "Sträng pappa" som heter best_dad. Varje personlighet har ett eget
+namn (t.ex. Kapten_Kråkskrik, Hype_Hasse), eller skriv ett eget.
+AI:n tar också eget initiativ: hoppar in i snacket, hälsar på nya, peppar när
+timern startar och påminner när 5 minuter är kvar (Lugn / Normal / Pratig).
 Det räcker att EN dator gör det. Ligger Ollama på en annan dator, skriv dess
 adress (t.ex. http://192.168.1.20:11434). Där måste Ollama tillåta nätverket
 (miljövariabeln OLLAMA_HOST=0.0.0.0).
 I chatten (eller via 🤖-knappen):
-  @Robo + fråga   prata med AI-kompisen
+  @best_dad + fråga   prata med AI-kompisen
+  Tagga: tryck Tab i chattrutan (eller skriv @) så kommer förslag på
+  AI:n och alla online. Tab igen väljer. Den som blir taggad får en signal.
   /utmaning       en utmaning till nästa runda
   /quiz           quizfråga, svara A-D, först rätt får poäng (/poäng)
   /lagnamn        lagnamn      /smeknamn   smeknamn till alla

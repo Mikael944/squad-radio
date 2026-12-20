@@ -1,6 +1,6 @@
 {
   "name": "squad-radio",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Squad Radio: ring, gruppsamtal, speltimer och röstinspelning på LAN:et",
   "main": "app/main.js",
   "scripts": {

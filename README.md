@@ -6,7 +6,7 @@ Ring varandra på LAN:et. Samma program på alla datorer, de hittar varandra sj�
 - **Speltimer** (20 min från början) som kan gälla alla i samtalet
 - **Klocka** och **speltid** sedan programmet startade
 - **Chatt** som sparas på varje dator och synkas, med **skärmbilder och videoklipp**
-- **AI-kompis** via Ollama (`app/bot.js`): @namn, /utmaning, /quiz, /lagnamn, /smeknamn, kommentar när timern tar slut, valbar personlighet
+- **AI-kompis** via Ollama (`app/bot.js`), standard best_dad (sträng pappa), tar eget initiativ: @namn, /utmaning, /quiz, /lagnamn, /smeknamn, kommentar när timern tar slut, valbar personlighet
 - **Automatiska uppdateringar** från GitHub Releases (kontrolleras med SHA-256)
 - **Röstinspelning** till WAV, bara din röst eller alla, att lägga ovanpå filmer
 
@@ -25,7 +25,7 @@ Varje dator kör en liten lokal server (`app/main.js`) som
 
 Ljudet går med WebRTC direkt mellan fönstren.
 
-`app/updater.js` frågar `releases/latest` vid start och var fjärde timme. En nyare `SquadRadio.exe`
+`app/updater.js` frågar `releases/latest` vid start och varje timme. En nyare `SquadRadio.exe`
 laddas ner till `%LOCALAPPDATA%\Squad Radio\uppdatering`, kontrolleras mot `SquadRadio.exe.sha256`
 och byts in vid nästa start eller med knappen "Uppdatera nu".
 

@@ -19,7 +19,7 @@ const { WebSocketServer } = require('ws');
 
 const VERSION = require('../package.json').version;
 const { createUpdater } = require('./updater');
-const { createBot, TONE_NAMES } = require('./bot');
+const { createBot, TONE_NAMES, TONES_UI, botNameOf } = require('./bot');
 const PORT = Number(process.env.LT_PORT || 47800); // appens port (TCP)
 const DISCOVERY_PORT = Number(process.env.LT_DISCOVERY_PORT || 47801); // hitta varandra (UDP)
 const BEACON_MS = 2000;
@@ -77,15 +77,25 @@ function loadUi() {
 
 // ---------- Lite hjälp ----------
 // ---------- Inställningar (sparas på datorn) ----------
+const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 const settingsFile = path.join(dataDir, 'installningar.json');
 const DEFAULT_SETTINGS = {
   profile: { name: '', avatar: '' },
   timer: { minutes: 20, sync: true },
   rec: { mine: true, all: false },
-  ai: { enabled: false, host: 'http://localhost:11434', model: '', tone: 'rolig', botName: 'Robo', commentator: true, answerMentions: true },
+  ai: {
+    enabled: false, host: 'http://localhost:11434', model: '', tone: 'strang_pappa', botName: '',
+    commentator: true, answerMentions: true, initiative: true, chattiness: 'normal',
+  },
+  v: 2,
 };
 function sanitizeSettings(raw, base) {
   const r = raw || {}, b = base || DEFAULT_SETTINGS, out = JSON.parse(JSON.stringify(b));
+  // Äldre inställningar: gamla standardvärden byts mot de nya (best_dad / sträng pappa)
+  if (!base && r.ai && r.v !== 2) {
+    if (r.ai.botName === 'Robo') r.ai.botName = '';
+    if (r.ai.tone === 'rolig') r.ai.tone = 'strang_pappa';
+  }
   if (r.profile) {
     if (typeof r.profile.name === 'string') out.profile.name = clip(r.profile.name, 24).trim();
     if (typeof r.profile.avatar === 'string') out.profile.avatar = clip(r.profile.avatar, 8);
@@ -98,16 +108,22 @@ function sanitizeSettings(raw, base) {
   if (r.rec) for (const k of ['mine', 'all']) if (typeof r.rec[k] === 'boolean') out.rec[k] = r.rec[k];
   if (r.ai) {
     const a = r.ai;
-    for (const k of ['enabled', 'commentator', 'answerMentions']) if (typeof a[k] === 'boolean') out.ai[k] = a[k];
+    for (const k of ['enabled', 'commentator', 'answerMentions', 'initiative']) if (typeof a[k] === 'boolean') out.ai[k] = a[k];
+    if (['lugn', 'normal', 'pratig'].includes(a.chattiness)) out.ai.chattiness = a.chattiness;
     if (typeof a.host === 'string' && /^https?:\/\/[\w.\-\[\]:]+\/?$/.test(a.host.trim())) out.ai.host = a.host.trim().replace(/\/$/, '');
     if (typeof a.model === 'string') out.ai.model = clip(a.model, 100).trim();
     if (typeof a.tone === 'string' && TONE_NAMES[a.tone]) out.ai.tone = a.tone;
-    if (typeof a.botName === 'string' && /^[\p{L}\p{N}_-]{1,16}$/u.test(a.botName.trim())) out.ai.botName = a.botName.trim();
+    if (typeof a.botName === 'string' && (a.botName.trim() === '' || /^[\p{L}\p{N}_-]{1,20}$/u.test(a.botName.trim()))) out.ai.botName = a.botName.trim();
   }
+  out.v = 2;
   return out;
 }
 let settings = DEFAULT_SETTINGS;
-try { settings = sanitizeSettings(JSON.parse(fs.readFileSync(settingsFile, 'utf8'))); } catch { settings = sanitizeSettings({}); }
+try {
+  const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+  settings = sanitizeSettings(raw);
+  if (raw.v !== 2) fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); // uppgraderade inställningar
+} catch (e) { if (e.code !== "ENOENT") log("Inställningsfel:", e.message); settings = sanitizeSettings({}); }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2)); } catch (e) { log('Kunde inte spara inställningar:', e.message); }
 }
@@ -142,7 +158,6 @@ function broadcastAddresses() {
 
 const isLocal = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 const cleanIp = (addr) => String(addr || '').replace(/^::ffff:/, '');
-const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 
 // ---------- Andra datorer ----------
 // id -> { id, name, avatar, busy, ip, port, lastSeen, manual }
@@ -168,7 +183,7 @@ function upsertPeer(info, ip, manual) {
     avatar: clip(info.avatar, 8),
     busy: !!info.busy,
     ai: !!info.ai,
-    botName: clip(info.bn, 16),
+    botName: clip(info.bn, 20),
     ip: cleanIp(ip),
     port: Number(info.port) || PORT,
     lastSeen: Date.now(),
@@ -178,11 +193,14 @@ function upsertPeer(info, ip, manual) {
     || old.port !== p.port || old.ai !== p.ai || old.botName !== p.botName;
   peers.set(p.id, p);
   if (changed) pushPeers();
-  if (!old) pullChat(p); // ny dator: hämta det vi har missat i chatten
+  if (!old) {
+    pullChat(p); // ny dator: hämta det vi har missat i chatten
+    if (isBotLeader()) bot.onPlayerJoined(p.name);
+  }
 }
 
 function beaconPayload() {
-  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT, ai: aiOn(), bn: settings.ai.botName };
+  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT, ai: aiOn(), bn: botNameOf(settings.ai) };
 }
 
 // UDP: ropa ut oss och lyssna efter andra
@@ -258,7 +276,7 @@ function pushPeers() { notifyUi({ type: 'peers', peers: peerList() }); pushBot()
 // ---------- AI-kompis ----------
 // Bot-värd = den dator med AI påslaget som har lägst id. Alla andra låter bli att svara.
 function botLeader() {
-  let best = aiOn() ? { id: me.id, name: me.name, botName: settings.ai.botName, self: true } : null;
+  let best = aiOn() ? { id: me.id, name: me.name, botName: botNameOf(settings.ai), self: true } : null;
   for (const p of peers.values()) if (p.ai && (!best || p.id < best.id)) best = { ...p, self: false };
   return best;
 }
@@ -266,7 +284,7 @@ const isBotLeader = () => { const l = botLeader(); return !!(l && l.self); };
 let lastBotStatus = '';
 function pushBot() {
   const l = botLeader();
-  const st = { type: 'bot', available: !!l, isMe: !!(l && l.self), hostName: l ? l.name : '', botName: l ? (l.botName || 'Robo') : '' };
+  const st = { type: 'bot', available: !!l, isMe: !!(l && l.self), hostName: l ? l.name : '', botName: l ? (l.botName || 'best_dad') : '' };
   const key = JSON.stringify(st);
   if (key === lastBotStatus) return;
   lastBotStatus = key;
@@ -279,7 +297,7 @@ const bot = createBot({
   log,
 });
 function postBotMessage(text) {
-  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: settings.ai.botName, avatar: '🤖', text, bot: true });
+  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: botNameOf(settings.ai), avatar: '🤖', text, bot: true });
   mergeChat([m]);
   notifyUi({ type: 'chat', msg: forUi(m) });
   for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
@@ -294,6 +312,12 @@ function timerDone(names, minutes) {
   if (!l) return;
   if (l.self) return bot.onTimerDone(names, minutes);
   postJson(l, '/api/bot-event', { type: 'timerDone', names, minutes });
+}
+function timerEvent(kind, names, minutes) {
+  const l = botLeader();
+  if (!l) return;
+  if (l.self) return bot.onTimerEvent(kind, names, minutes);
+  postJson(l, '/api/bot-event', { type: 'timerEvent', kind, names, minutes });
 }
 
 // ---------- Chatt ----------
@@ -484,9 +508,9 @@ const server = http.createServer((req, res) => {
     return readBody(req, 8 * 1024, (buf) => {
       try {
         const e = JSON.parse(buf.toString('utf8'));
-        if (e.type === 'timerDone' && isBotLeader()) {
-          bot.onTimerDone((Array.isArray(e.names) ? e.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(e.minutes) || 20);
-        }
+        const names = (Array.isArray(e.names) ? e.names : []).map((n) => clip(n, 24)).slice(0, 10);
+        if (e.type === 'timerDone' && isBotLeader()) bot.onTimerDone(names, Number(e.minutes) || 20);
+        if (e.type === 'timerEvent' && isBotLeader() && ['start', 'warn5'].includes(e.kind)) bot.onTimerEvent(e.kind, names, Number(e.minutes) || 20);
       } catch { /* ignore */ }
       json(res, 200, { ok: true });
     });
@@ -604,7 +628,7 @@ wss.on('connection', (ws, req) => {
   uiSockets.add(ws);
   lastUi = Date.now();
   ws.send(JSON.stringify({
-    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady, settings, tones: TONE_NAMES,
+    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady, settings, tones: TONES_UI,
     addresses: lanAddresses().map((a) => a.address), port: PORT,
   }));
   ws.send(JSON.stringify({ type: 'peers', peers: peerList() }));
@@ -647,6 +671,9 @@ wss.on('connection', (ws, req) => {
       case 'aiTest':
         bot.test().then((text) => ws.send(JSON.stringify({ type: 'aiTest', ok: true, text })))
           .catch((e) => ws.send(JSON.stringify({ type: 'aiTest', ok: false, error: e.message })));
+        break;
+      case 'timerEvent':
+        if (['start', 'warn5'].includes(m.kind)) timerEvent(m.kind, (Array.isArray(m.names) ? m.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(m.minutes) || 20);
         break;
       case 'timerDone':
         timerDone((Array.isArray(m.names) ? m.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(m.minutes) || 20);

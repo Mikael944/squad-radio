@@ -1,6 +1,6 @@
 // Automatiska uppdateringar från GitHub Releases.
 //
-// 1. Programmet frågar GitHub om senaste versionen (vid start och var fjärde timme).
+// 1. Programmet frågar GitHub om senaste versionen (vid start och varje timme).
 // 2. Finns en nyare laddas SquadRadio.exe ner i bakgrunden och kontrolleras mot sin SHA-256.
 // 3. Nästa gång programmet startar (eller när man trycker "Uppdatera nu") byts exe-filen ut:
 //    den gamla döps om till SquadRadio.old.exe (det går även när den körs) och den nya läggs på plats.
@@ -16,7 +16,7 @@ const { spawn } = require('child_process');
 const REPO = 'Mikael944/squad-radio';
 const API = process.env.LT_UPDATE_API || `https://api.github.com/repos/${REPO}/releases/latest`;
 const ASSET = process.env.LT_UPDATE_ASSET || 'SquadRadio.exe';
-const CHECK_EVERY_MS = 4 * 3600 * 1000;
+const CHECK_EVERY_MS = 3600 * 1000; // varje timme
 
 function newer(a, b) { // är version a nyare än b?
   const pa = String(a).replace(/^v/, '').split('.').map(Number);

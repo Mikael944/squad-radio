@@ -226,6 +226,12 @@
   .emojiBar { flex-wrap: nowrap; }
   .emojiBar button { clip-path: none; background: #1a1846; padding: 4px 0; flex: 1; min-width: 0; font-size: 16px; letter-spacing: 0; color: var(--text); }
   .chatInput { display: flex; gap: 6px; margin-top: 6px; }
+  .mentionBox { margin-top: 6px; background: #0d0c2a; border: 1px solid var(--cyan); max-height: 190px; overflow-y: auto; }
+  .mentionBox div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; font-weight: 800; }
+  .mentionBox div.sel, .mentionBox div:hover { background: #1f2b6a; }
+  .mentionBox small { color: var(--dim); font-weight: 600; margin-left: auto; }
+  .mentionBox .kbd { font-size: 11px; border: 1px solid var(--dim); padding: 0 4px; color: var(--dim); }
+  .cmsg.mention .txt { border-left-color: var(--yellow); box-shadow: 0 0 12px rgba(255, 225, 77, .35); }
   .chatInput input { padding: 10px 12px; }
   .chatInput button { padding: 0 16px; font-size: 18px; }
   .attPreview { display: flex; gap: 10px; align-items: center; padding: 8px; margin-top: 8px; background: #1d1a55; border: 1px solid var(--cyan); }
@@ -411,6 +417,7 @@
       </div>
       <div class="botMenu hidden" id="botMenu"></div>
       <div class="emojiBar" id="emojiBar"></div>
+      <div class="mentionBox hidden" id="mentionBox"></div>
       <div class="chatInput">
         <input type="text" id="chatInput" maxlength="300" placeholder="Skriv något…" autocomplete="off">
         <button class="b-lime" id="chatSend">➤</button>
@@ -439,13 +446,18 @@
         <select id="aiModel"><option value="">– hämta modeller först –</option></select>
       </label>
       <label class="fld">Namn på AI-kompisen
-        <input type="text" id="aiName" maxlength="16" placeholder="Robo">
+        <input type="text" id="aiName" maxlength="20" placeholder="best_dad">
+        <small class="hint">Lämna tomt så får AI:n rollens eget namn.</small>
       </label>
       <div class="fld">Personlighet
         <div class="tones" id="aiTones"></div>
       </div>
       <label class="check"><input type="checkbox" id="aiMentions"> Svara när någon skriver @namn</label>
       <label class="check"><input type="checkbox" id="aiCommentator"> Kommentera när speltimern tar slut</label>
+      <label class="check"><input type="checkbox" id="aiInitiative"> Tar eget initiativ (hoppar in i snacket, hälsar, peppar, påminner)</label>
+      <label class="fld">Hur pratig?
+        <select id="aiChatty"><option value="lugn">Lugn – säger något då och då</option><option value="normal">Normal</option><option value="pratig">Pratig – är med i snacket ofta</option></select>
+      </label>
       <div class="row2" style="margin-top:10px"><button class="b-ghost b-sm" id="aiTest">🧪 Testa</button><span class="aiResult" id="aiResult"></span></div>
     </div>
     <div class="rowBtns" style="margin-top:18px"><button class="b-lime" id="setSave">💾 Spara</button><button class="b-ghost" id="setClose">Stäng</button></div>
@@ -1085,6 +1097,9 @@
     $('tStart').textContent = timer.running ? '⏸ Paus' : rem < timer.totalMs && rem > 0 ? '▶ Fortsätt' : '▶ Start';
     $('tStart').className = (timer.running ? 'b-yellow' : 'b-lime') + ' b-big';
     if (timer.running && rem <= 0 && !timer.fired) timesUp();
+    // 5 minuter kvar: säg till AI:n (en gång per runda)
+    if (timer.running && timer.totalMs > 6 * 60000 && rem <= 5 * 60000 && rem > 4.5 * 60000 && !timer.warned5) { timer.warned5 = true; timerEventToBot('warn5'); }
+    if (rem > 5 * 60000) timer.warned5 = false;
   }
   setInterval(drawTimer, 200);
 
@@ -1113,6 +1128,10 @@
   $('timesUpOk').addEventListener('click', () => { closeTimesUp(); setTimerTotal(timer.totalMs); shareTimer('nollställde timern'); });
   $('timesUpAgain').addEventListener('click', () => { closeTimesUp(); restartTimer(); });
 
+  function timerEventToBot(kind) {
+    const names = call && call.phase === 'in' ? [myName, ...[...call.members.values()].map((x) => x.name)] : [myName];
+    local({ type: 'timerEvent', kind, names, minutes: Math.round(timer.totalMs / 60000) });
+  }
   function timerShareState() {
     return { totalMs: timer.totalMs, remainingMs: remaining(), running: timer.running };
   }
@@ -1147,15 +1166,18 @@
     clickSound();
     if (timer.running) { timer.remainingMs = remaining(); timer.running = false; shareTimer('pausade timern ⏸'); return; }
     if (timer.remainingMs <= 0) timer.remainingMs = timer.totalMs;
+    const fresh = timer.remainingMs === timer.totalMs;
     timer.running = true; timer.fired = false; timer.endAt = Date.now() + timer.remainingMs;
     beep([660, 990], 0.15, 0.08, 'square');
     shareTimer('startade timern ▶');
+    if (fresh) timerEventToBot('start');
   });
   function restartTimer() {
     setTimerTotal(timer.totalMs);
     timer.running = true; timer.endAt = Date.now() + timer.remainingMs;
     beep([660, 990], 0.15, 0.08, 'square');
     shareTimer('startade om timern ↻');
+    timerEventToBot('start');
   }
   $('tRestart').addEventListener('click', () => { clickSound(); restartTimer(); });
   function adjust(deltaMin) {
@@ -1316,7 +1338,7 @@
 
   function chatMsgEl(c) {
     const mine = !c.bot && c.name === myName && c.avatar === myAvatar;
-    const row = el('div', 'cmsg' + (mine ? ' mine' : '') + (c.bot ? ' bot' : '') + (c.text && !c.att && isEmojiOnly(c.text) ? ' big' : ''));
+    const row = el('div', 'cmsg' + (mine ? ' mine' : '') + (c.bot ? ' bot' : '') + (mentionsMe(c) ? ' mention' : '') + (c.text && !c.att && isEmojiOnly(c.text) ? ' big' : ''));
     row.dataset.id = c.id;
     row.style.setProperty('--hue', `hsl(${hue(c.name)} 90% 60%)`);
     const body = el('div', 'body');
@@ -1351,6 +1373,7 @@
     row.append(avatarEl(c.name, c.avatar), body);
     return row;
   }
+  function mentionsMe(c) { return !!(myName && c.text && c.text.toLowerCase().includes('@' + myName.toLowerCase())); }
   const atBottom = () => { const l = $('chatList'); return l.scrollHeight - l.scrollTop - l.clientHeight < 60; };
   const toBottom = () => { const l = $('chatList'); l.scrollTop = l.scrollHeight; };
 
@@ -1380,6 +1403,11 @@
     l.appendChild(node);
     if (stick) { toBottom(); node.querySelectorAll('img').forEach((i) => i.addEventListener('load', toBottom, { once: true })); }
     if (!mine) chatPing(1);
+    if (!mine && mentionsMe(c)) {
+      beep([988], 0.08, 0.1, 'square'); beep([1319], 0.12, 0.1, 'square', 0.1);
+      toast(`💬 ${c.name} nämnde dig i chatten`, 'var(--yellow)');
+      notify(`${c.name}: ${c.text}`);
+    }
   }
   function rerenderChatMsg(c) {
     const old = $('chatList').querySelector(`[data-id="${c.id}"]`);
@@ -1407,7 +1435,68 @@
     $('chatInput').value = '';
   }
   $('chatSend').addEventListener('click', sendText);
-  $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText(); });
+  // @-förslag: AI:n och alla som är online. Tab/Enter väljer, pilar flyttar, Esc stänger.
+  let mention = null; // { start, items, sel }
+  function mentionCandidates(q) {
+    const list = [];
+    if (botStatus.available) list.push({ name: botStatus.botName, avatar: '🤖', sub: 'AI' });
+    for (const p of peers.values()) list.push({ name: p.name, avatar: p.avatar, sub: p.busy ? 'i samtal' : 'online' });
+    const ql = q.toLowerCase();
+    return list.filter((x) => x.name.toLowerCase().startsWith(ql) && x.name !== myName).slice(0, 8);
+  }
+  function updateMention() {
+    const i = $('chatInput'), pos = i.selectionStart, before = i.value.slice(0, pos);
+    const m = /(^|\s)@([\p{L}\p{N}_-]*)$/u.exec(before);
+    if (!m) return closeMention();
+    const items = mentionCandidates(m[2]);
+    if (!items.length) return closeMention();
+    mention = { start: pos - m[2].length - 1, end: pos, items, sel: Math.min(mention ? mention.sel : 0, items.length - 1) };
+    renderMention();
+  }
+  function renderMention() {
+    const box = $('mentionBox'); box.innerHTML = '';
+    mention.items.forEach((x, idx) => {
+      const row = el('div', idx === mention.sel ? 'sel' : '');
+      row.append(document.createTextNode(`${x.avatar || '🙂'} ${x.name}`), el('small', '', x.sub));
+      if (idx === mention.sel) row.appendChild(el('span', 'kbd', 'Tab'));
+      row.addEventListener('mousedown', (e) => { e.preventDefault(); mention.sel = idx; pickMention(); });
+      box.appendChild(row);
+    });
+    box.classList.remove('hidden');
+  }
+  function closeMention() { mention = null; $('mentionBox').classList.add('hidden'); }
+  function pickMention() {
+    if (!mention) return;
+    const i = $('chatInput'), x = mention.items[mention.sel];
+    const ins = `@${x.name} `;
+    i.value = i.value.slice(0, mention.start) + ins + i.value.slice(mention.end);
+    const p = mention.start + ins.length;
+    i.setSelectionRange(p, p);
+    closeMention(); i.focus();
+  }
+  $('chatInput').addEventListener('input', updateMention);
+  $('chatInput').addEventListener('blur', () => setTimeout(closeMention, 150));
+  $('chatInput').addEventListener('keydown', (e) => {
+    if (mention) {
+      if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); return pickMention(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); mention.sel = (mention.sel + 1) % mention.items.length; return renderMention(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); mention.sel = (mention.sel - 1 + mention.items.length) % mention.items.length; return renderMention(); }
+      if (e.key === 'Escape') { e.preventDefault(); return closeMention(); }
+    }
+    if (e.key === 'Tab') {
+      // Tab utan förslag öppet: börja tagga (AI:n först)
+      e.preventDefault();
+      const i = $('chatInput'), pos = i.selectionStart;
+      const pre = i.value.slice(0, pos);
+      const add = (pre && !/\s$/.test(pre) ? ' ' : '') + '@';
+      i.value = pre + add + i.value.slice(pos);
+      i.setSelectionRange(pos + add.length, pos + add.length);
+      updateMention();
+      if (mention && mention.items.length === 1) pickMention();
+      return;
+    }
+    if (e.key === 'Enter') sendText();
+  });
   for (const em of EMOJIS) {
     const b = el('button', '', em);
     b.addEventListener('click', () => {
@@ -1574,14 +1663,24 @@
     $('aiName').value = a.botName;
     $('aiMentions').checked = a.answerMentions;
     $('aiCommentator').checked = a.commentator;
+    $('aiInitiative').checked = a.initiative !== false;
+    $('aiChatty').value = a.chattiness || 'normal';
     const sel = $('aiModel');
     if (a.model && ![...sel.options].some((o) => o.value === a.model)) { const o = el('option', '', a.model); o.value = a.model; sel.appendChild(o); }
     sel.value = a.model || '';
     pickTone = a.tone;
     const t = $('aiTones'); t.innerHTML = '';
+    const nameFor = (k) => (toneNames[k] || {}).name || 'best_dad';
+    $('aiName').placeholder = nameFor(pickTone);
     for (const [k, v] of Object.entries(toneNames)) {
-      const b = el('button', k === pickTone ? 'sel' : '', v);
-      b.addEventListener('click', () => { pickTone = k; for (const x of t.children) x.classList.toggle('sel', x === b); clickSound(); });
+      const b = el('button', k === pickTone ? 'sel' : '', v.label);
+      b.title = `Standardnamn: ${v.name}`;
+      b.addEventListener('click', () => {
+        // Hade man rollens standardnamn ifyllt byts det till den nya rollens namn
+        if ($('aiName').value.trim() === nameFor(pickTone)) $('aiName').value = '';
+        pickTone = k; $('aiName').placeholder = nameFor(k);
+        for (const x of t.children) x.classList.toggle('sel', x === b); clickSound();
+      });
       t.appendChild(b);
     }
     $('aiResult').textContent = '';
@@ -1591,8 +1690,9 @@
   function collectAi() {
     return {
       enabled: $('aiEnabled').checked, host: $('aiHost').value.trim() || 'http://localhost:11434',
-      model: $('aiModel').value, tone: pickTone, botName: $('aiName').value.trim() || 'Robo',
+      model: $('aiModel').value, tone: pickTone, botName: $('aiName').value.trim(),
       answerMentions: $('aiMentions').checked, commentator: $('aiCommentator').checked,
+      initiative: $('aiInitiative').checked, chattiness: $('aiChatty').value,
     };
   }
   function saveAi() { local({ type: 'saveSettings', settings: { ai: collectAi() } }); }
@@ -1633,7 +1733,7 @@
     $('chatTag').title = b.available ? `Körs på ${b.isMe ? 'den här datorn' : b.hostName + 's dator'}` : '';
     const menu = $('botMenu'); menu.innerHTML = '';
     const cmds = [
-      [`💬 Fråga ${b.botName}`, () => { $('chatInput').value = `@${b.botName} `; $('chatInput').focus(); }],
+      [`💬 Fråga ${b.botName} (Tab)`, () => { $('chatInput').value = `@${b.botName} `; $('chatInput').focus(); }],
       ['🎯 Utmaning', '/utmaning'], ['❓ Quiz', '/quiz'], ['🏆 Poäng', '/poäng'],
       ['🏷 Lagnamn', '/lagnamn'], ['😎 Smeknamn', '/smeknamn'], ['❔ Hjälp', '/hjälp'],
     ];
