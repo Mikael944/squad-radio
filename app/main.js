@@ -20,6 +20,7 @@ const { WebSocketServer } = require('ws');
 const VERSION = require('../package.json').version;
 const { createUpdater } = require('./updater');
 const { createBot, TONE_NAMES, TONES_UI, botNameOf } = require('./bot');
+const { createMemory } = require('./memory');
 const PORT = Number(process.env.LT_PORT || 47800); // appens port (TCP)
 const DISCOVERY_PORT = Number(process.env.LT_DISCOVERY_PORT || 47801); // hitta varandra (UDP)
 const BEACON_MS = 2000;
@@ -295,6 +296,8 @@ const bot = createBot({
   getPlayers: () => [me.name, ...[...peers.values()].map((p) => p.name)].filter(Boolean),
   post: (text) => postBotMessage(text),
   log,
+  memory: createMemory(path.join(dataDir, 'best_dad_minne.json'), log),
+  isLeader: () => isBotLeader(),
 });
 function postBotMessage(text) {
   const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: botNameOf(settings.ai), avatar: '🤖', text, bot: true });
@@ -671,6 +674,13 @@ wss.on('connection', (ws, req) => {
       case 'aiTest':
         bot.test().then((text) => ws.send(JSON.stringify({ type: 'aiTest', ok: true, text })))
           .catch((e) => ws.send(JSON.stringify({ type: 'aiTest', ok: false, error: e.message })));
+        break;
+      case 'memoryList':
+        ws.send(JSON.stringify({ type: 'memoryList', list: bot.memoryList(), isHost: isBotLeader() }));
+        break;
+      case 'memoryDelete':
+        if (typeof m.name === 'string') bot.memoryForget(m.name);
+        ws.send(JSON.stringify({ type: 'memoryList', list: bot.memoryList(), isHost: isBotLeader() }));
         break;
       case 'timerEvent':
         if (['start', 'warn5'].includes(m.kind)) timerEvent(m.kind, (Array.isArray(m.names) ? m.names : []).map((n) => clip(n, 24)).slice(0, 10), Number(m.minutes) || 20);

@@ -247,6 +247,12 @@
 
   /* ---------- Inställningar och bot ---------- */
   .gearCard { cursor: pointer; font-size: 26px; padding: 10px 16px !important; align-items: center; }
+  .memList { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
+  .memItem { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; font-size: 13px; text-align: left; }
+  .memItem .mi { flex: 1; min-width: 0; }
+  .memItem b { color: var(--cyan); }
+  .memItem small { display: block; opacity: .75; }
+  .memItem ul { margin: 4px 0 0 16px; padding: 0; }
   .gearCard:hover { border-color: var(--cyan); color: var(--cyan); }
   .overlay.settings .box { width: min(620px, 94vw); max-height: 92vh; overflow-y: auto; text-align: left; }
   .settings h2 { margin: 0 0 14px; font-size: 26px; font-weight: 900; font-style: italic; }
@@ -459,6 +465,10 @@
         <select id="aiChatty"><option value="lugn">Lugn – säger något då och då</option><option value="normal">Normal</option><option value="pratig">Pratig – är med i snacket ofta</option></select>
       </label>
       <div class="row2" style="margin-top:10px"><button class="b-ghost b-sm" id="aiTest">🧪 Testa</button><span class="aiResult" id="aiResult"></span></div>
+      <div class="fld" style="margin-top:14px">🧠 Vad AI:n vet om er
+        <small class="hint" style="display:block;margin-top:2px">AI:n kommer ihåg hur mycket ni spelar och korta saker från chatten (aldrig privata uppgifter). Sparas bara på datorn som kör AI:n. Tryck 🗑 för att glömma någon.</small>
+        <div class="memList" id="memList"></div>
+      </div>
     </div>
     <div class="rowBtns" style="margin-top:18px"><button class="b-lime" id="setSave">💾 Spara</button><button class="b-ghost" id="setClose">Stäng</button></div>
   </div>
@@ -608,6 +618,7 @@
       case 'settings': settings = m.settings; break;
       case 'bot': botStatus = m; renderBot(); break;
       case 'aiModels': fillModels(m); break;
+      case 'memoryList': renderMemory(m); break;
       case 'aiTest':
         $('aiTest').disabled = false;
         $('aiResult').textContent = m.ok ? `✅ ${m.text}` : `❌ ${m.error}`;
@@ -1653,6 +1664,21 @@
     renderSync();
   }
 
+  function renderMemory(m) {
+    const box = $('memList'); box.innerHTML = '';
+    const list = m.list || [];
+    if (!list.length) { box.appendChild(el('small', 'hint', m.isHost ? 'Inget än. AI:n lär sig när ni chattar och spelar.' : 'Minnet finns på datorn som kör AI:n.')); return; }
+    for (const p of list) {
+      const row = el('div', 'memItem');
+      const info = el('div', 'mi');
+      info.appendChild(el('b', '', p.name));
+      info.appendChild(el('small', '', p.stats));
+      if (p.notes.length) { const ul = el('ul'); for (const n of p.notes) ul.appendChild(el('li', '', n)); info.appendChild(ul); }
+      const del = el('button', 'b-ghost b-sm', '🗑'); del.title = `Glöm ${p.name}`;
+      del.addEventListener('click', () => local({ type: 'memoryDelete', name: p.name }));
+      row.appendChild(info); row.appendChild(del); box.appendChild(row);
+    }
+  }
   let pickTone = 'rolig';
   function openSettings() {
     if (!settings) return;
@@ -1665,6 +1691,7 @@
     $('aiCommentator').checked = a.commentator;
     $('aiInitiative').checked = a.initiative !== false;
     $('aiChatty').value = a.chattiness || 'normal';
+    local({ type: 'memoryList' });
     const sel = $('aiModel');
     if (a.model && ![...sel.options].some((o) => o.value === a.model)) { const o = el('option', '', a.model); o.value = a.model; sel.appendChild(o); }
     sel.value = a.model || '';

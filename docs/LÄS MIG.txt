@@ -58,7 +58,13 @@ I chatten (eller via 🤖-knappen):
   /utmaning       en utmaning till nästa runda
   /quiz           quizfråga, svara A-D, först rätt får poäng (/poäng)
   /lagnamn        lagnamn      /smeknamn   smeknamn till alla
+  /vadvetdu       vad AI:n minns om dig
 När speltimern tar slut skriver AI-kompisen en kommentar.
+AI:n lär känna er: den räknar hur mycket var och en spelar och skriver korta
+anteckningar om vad ni gillar och hur ni brukar snacka (aldrig privata saker
+som adress, telefon eller efternamn). Den håller koll på kvällens snack så den
+inte säger samma sak hela tiden. Allt sparas bara på datorn som kör AI:n.
+Under ⚙ -> "Vad AI:n vet om er" ser man allt och kan trycka 🗑 för att glömma.
 
 SPELA IN RÖSTER
 Klicka på den röda knappen för att spela in, klicka igen för att sluta.

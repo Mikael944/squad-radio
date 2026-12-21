@@ -39,6 +39,7 @@ const HELP = [
   '/poäng  - visa quizpoängen',
   '/lagnamn  - coola lagnamn',
   '/smeknamn  - smeknamn till alla online',
+  '/vadvetdu  - vad jag minns om dig',
   '/hjälp  - den här listan',
 ].join('\n');
 
@@ -53,10 +54,12 @@ function systemPrompt(s) {
     '- Fråga aldrig efter adresser, telefonnummer, lösenord, efternamn eller annan privat information.',
     '- Om någon verkar ledsen, rädd eller att något är fel på riktigt: var snäll och säg att de ska prata med en vuxen.',
     '- Du vet inte vad som händer i spelen utöver det som står i chatten. Hitta inte på resultat.',
+    '- Variera dig! Börja inte meningar på samma sätt som förut och upprepa inte skämt eller fraser du redan har sagt.',
+    '- Använd det du vet om spelarna naturligt ibland, men rabbla inte statistik.',
   ].join('\n');
 }
 
-function createBot({ getSettings, getPlayers, post, log }) {
+function createBot({ getSettings, getPlayers, post, log, memory, isLeader = () => true }) {
   let busy = 0;
   let quiz = null; // { q, options, correct, timer, asked }
   const scores = new Map();
@@ -90,10 +93,10 @@ function createBot({ getSettings, getPlayers, post, log }) {
   }
 
   let noThinkParam = false; // äldre Ollama/modeller som inte förstår "think"
-  async function ask(messages, { json = false, temperature = 0.9 } = {}) {
+  async function ask(messages, { json = false, temperature = 1.0 } = {}) {
     const body = {
       model: s().model, stream: false, messages, format: json ? 'json' : undefined,
-      options: { temperature, num_predict: 800 },
+      options: { temperature, top_p: 0.95, repeat_penalty: 1.15, num_predict: 800 },
     };
     if (!noThinkParam) body.think = false; // tänkande modeller (qwen3, deepseek-r1 ...) ska svara direkt
     let r;
@@ -131,18 +134,130 @@ function createBot({ getSettings, getPlayers, post, log }) {
   const players = () => getPlayers().join(', ') || 'ingen';
   const clean = (t, n = 700) => String(t).replace(/\s+\n/g, '\n').trim().slice(0, n);
 
-  function chatContext(history) {
-    // De senaste meddelandena som sammanhang (utan bilagor)
-    return history.slice(-12).filter((m) => m.text).map((m) => ({
-      role: m.bot ? 'assistant' : 'user',
-      content: m.bot ? m.text : `${m.name}: ${m.text}`,
-    }));
+  // ---------- Sammanhang och variation ----------
+  const myReplies = []; // botens senaste egna svar, så den inte upprepar sig
+  function out(text) {
+    const t = clean(text);
+    if (!t) return;
+    myReplies.push(t);
+    if (myReplies.length > 10) myReplies.shift();
+    post(t);
+  }
+  const hhmm = (ts) => new Date(ts).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  let timerInfo = '';
+
+  // Allt AI:n behöver veta om läget just nu, som ett enda meddelande
+  function context(history) {
+    const online = getPlayers();
+    const lines = [`Klockan är ${hhmm(Date.now())}.`];
+    lines.push(online.length ? `Online nu: ${online.join(', ')}.` : 'Ingen spelare är online just nu.');
+    if (timerInfo) lines.push(timerInfo);
+    if (memory && online.length) {
+      lines.push('', 'Det du vet om spelarna som är online:');
+      for (const n of online) lines.push(`- ${memory.describe(n)}`);
+    }
+    const sum = memory ? memory.summary() : '';
+    if (sum) lines.push('', `Sammanfattning av kvällen hittills: ${sum}`);
+    const msgs = (history || []).filter((m) => m.text).slice(-25);
+    if (msgs.length) {
+      lines.push('', 'Senaste chatten (äldst först):');
+      for (const m of msgs) lines.push(`[${hhmm(m.ts || Date.now())}] ${m.bot ? `${botNameOf(s())} (du)` : m.name}: ${String(m.text).slice(0, 300)}`);
+    }
+    if (myReplies.length) {
+      lines.push('', 'Saker du själv redan har sagt. Upprepa INTE dessa och börja inte på samma sätt:');
+      for (const r of myReplies.slice(-8)) lines.push(`- ${r.slice(0, 160)}`);
+    }
+    return lines.join('\n');
+  }
+
+  const ANGLES = [
+    'Ställ en följdfråga.', 'Var lite överraskande.', 'Koppla till något någon sa tidigare i chatten.',
+    'Använd det du vet om någon spelare.', 'Håll det superkort, en mening.', 'Skämta lite.',
+    'Ge beröm för något konkret.', 'Kom med ett litet tips.', 'Byt ordval helt jämfört med förut.',
+  ];
+  const words = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  function tooSimilar(text) {
+    const w = words(text);
+    if (!w.length) return false;
+    const set = new Set(w);
+    const start = w.slice(0, 3).join(' ');
+    return myReplies.some((r) => {
+      const rw = words(r);
+      if (w.length >= 3 && rw.slice(0, 3).join(' ') === start) return true;
+      const rs = new Set(rw);
+      const inter = [...set].filter((x) => rs.has(x)).length;
+      const union = new Set([...set, ...rs]).size;
+      return union && inter / union > 0.5;
+    });
+  }
+
+  // Skapa ett svar med hela sammanhanget, och gör om det en gång om det liknar något gammalt
+  async function generate(task, history) {
+    const angle = ANGLES[Math.floor(Math.random() * ANGLES.length)];
+    const msgs = [sys(), { role: 'user', content: `${context(history)}\n\nUPPGIFT: ${task}\nTips för just det här svaret: ${angle}` }];
+    let text = await ask(msgs);
+    if (tooSimilar(text)) {
+      log('AI: svaret liknade ett tidigare, gör om');
+      const again = await ask([...msgs, { role: 'assistant', content: text },
+        { role: 'user', content: 'Det där är för likt något du redan har sagt. Skriv ett helt annat svar med andra ord och en annan början.' }]);
+      if (again) text = again;
+    }
+    out(text);
+  }
+
+  // ---------- Minne ----------
+  const notePending = new Set();
+  async function updateNotes(name) {
+    const k = String(name).toLowerCase();
+    if (!memory || notePending.has(k)) return;
+    notePending.add(k);
+    try { await writeNotes(name); } finally { notePending.delete(k); }
+  }
+  async function writeNotes(name) {
+    const said = memory.recentOf(name);
+    if (!said.length) return;
+    const text = await ask([{ role: 'system', content:
+      'Du hjälper en AI-kompis i ett gamingprogram för barn att komma ihåg saker om spelarna. Skriv korta anteckningar på svenska om spelarens intressen, favoritspel, humor och hur hen brukar vara i chatten. Bara sånt som syns i meddelandena. Spara ALDRIG privat information (efternamn, adress, skola, telefonnummer, lösenord, hälsa, familjegrejer) och inget elakt.' },
+    { role: 'user', content:
+      `Spelare: ${name}\nNuvarande anteckningar: ${JSON.stringify(memory.notesOf(name))}\nSpelarens senaste meddelanden:\n${said.map((t) => `- ${t}`).join('\n')}\n\nUppdatera anteckningarna: behåll det som stämmer, lägg till nytt, slå ihop dubbletter. Högst 8 korta punkter. Svara ENDAST med JSON: {"anteckningar": ["...", "..."]}` }],
+    { json: true, temperature: 0.4 });
+    let j;
+    try { j = JSON.parse(text); } catch { return; }
+    if (j && Array.isArray(j.anteckningar)) { memory.setNotes(name, j.anteckningar); log(`AI: uppdaterade minnet om ${name}`); }
+  }
+
+  async function updateSummary(history) {
+    if (!memory) return;
+    const msgs = (history || []).filter((m) => m.text).slice(-30);
+    if (msgs.length < 5) return;
+    const text = await ask([{ role: 'system', content: 'Du sammanfattar en chatt mellan kompisar som spelar datorspel. Skriv på svenska, max 4 meningar, bara det viktiga: vad de spelar, vad som hänt, vad de pratat om och vem som sagt vad. Ingen privat information.' },
+      { role: 'user', content: `Tidigare sammanfattning: ${memory.summary() || '(ingen)'}\n\nNya meddelanden:\n${msgs.map((m) => `${m.bot ? botNameOf(s()) : m.name}: ${String(m.text).slice(0, 200)}`).join('\n')}\n\nSkriv en ny sammanfattning av hela kvällen.` }],
+    { temperature: 0.3 });
+    memory.setSummary(clean(text, 900));
+  }
+
+  let msgCount = 0;
+  let lastOnline = new Set();
+  // Varje minut: räkna speltid, och uppdatera minnet för dem som just gick offline
+  setInterval(() => {
+    if (!memory || !s().enabled || !isLeader()) return;
+    const now = getPlayers();
+    memory.tickPresence(now);
+    const nowSet = new Set(now.map((n) => n.toLowerCase()));
+    for (const n of lastOnline) {
+      if (!nowSet.has(n.toLowerCase()) && memory.recentOf(n).length >= 3) job(() => updateNotes(n), true);
+    }
+    lastOnline = new Set(now);
+  }, 60e3).unref();
+
+  function vadVetDu(m) {
+    const r = memory && memory.report(m.name);
+    if (!r) return post(`Jag vet inget om dig än, ${m.name}! Snacka lite mer så lär jag mig 😄`);
+    post(`🧠 Det här vet jag om ${r.name}:\n📊 ${r.stats}${r.notes.length ? `\n${r.notes.map((n) => `▪️ ${n}`).join('\n')}` : '\n(inga anteckningar än)'}\nVill du att jag glömmer? Be den som har AI:n påslagen ta bort dig under ⚙.`);
   }
 
   async function reply(m, history) {
-    const text = await ask([sys(), ...chatContext(history),
-      { role: 'user', content: `${m.name} skrev precis till dig: "${m.text}". Svara ${m.name} direkt.` }]);
-    if (text) post(clean(text));
+    await generate(`${m.name} skrev precis till dig: "${m.text}". Svara ${m.name} direkt och svara på det hen faktiskt säger.`, history);
   }
 
   async function challenge(m) {
@@ -190,6 +305,7 @@ function createBot({ getSettings, getPlayers, post, log }) {
     if (idx !== quiz.correct) return true; // fel svar, vänta på fler
     clearTimeout(quiz.timer);
     scores.set(m.name, (scores.get(m.name) || 0) + 1);
+    if (memory) memory.addQuiz(m.name);
     const L = ['A', 'B', 'C', 'D'];
     post(`✅ RÄTT, ${m.name}! ${L[quiz.correct]}) ${quiz.options[quiz.correct]}. +1 poäng (totalt ${scores.get(m.name)}) 🏆`);
     quiz = null;
@@ -205,6 +321,7 @@ function createBot({ getSettings, getPlayers, post, log }) {
   // ---------- Eget initiativ ----------
   let lastSpontaneous = Date.now();
   let lastActivity = Date.now();
+  let lastHistory = [];
   const started = Date.now();
   const greeted = new Map();
   const eventSeen = new Map();
@@ -213,8 +330,7 @@ function createBot({ getSettings, getPlayers, post, log }) {
   const once = (key, ms) => { const t = eventSeen.get(key) || 0; if (Date.now() - t < ms) return false; eventSeen.set(key, Date.now()); return true; };
 
   async function say(instruction, history) {
-    const text = await ask([sys(), ...(history ? chatContext(history) : []), { role: 'user', content: instruction }]);
-    if (text) post(clean(text));
+    await generate(instruction, history);
   }
   function chimeIn(m, history) {
     return say(`${m.name} skrev precis "${m.text}" i chatten, men inte till dig. Hoppa in i snacket självmant med en kort kommentar i din stil (max 2 meningar). Låtsas inte att du blev tillfrågad.`, history);
@@ -230,14 +346,14 @@ function createBot({ getSettings, getPlayers, post, log }) {
   // Körs varje minut: säg något om det har varit tyst länge och folk är online
   setInterval(() => {
     const c = chatty();
-    if (!s().enabled || s().initiative === false || getPlayers().length < 1) return;
+    if (!s().enabled || !isLeader() || s().initiative === false || getPlayers().length < 1) return;
     if (Date.now() - lastActivity < c.idle || !spontaneousOk(c.idle)) return;
     lastSpontaneous = Date.now();
     const hour = new Date().getHours();
     const idea = hour >= 22 || hour < 6
       ? 'Det är sent på kvällen. Säg till squaden att det snart är dags att sova, i din stil.'
       : IDLE_IDEAS[Math.floor(Math.random() * IDLE_IDEAS.length)];
-    job(() => say(`Det har varit tyst i chatten ett tag. ${idea} Spelarna som är online: ${players()}. Max 2 meningar.`), true);
+    job(() => say(`Det har varit tyst i chatten ett tag. ${idea} Max 2 meningar.`, lastHistory), true);
   }, 60e3).unref();
 
   return {
@@ -247,6 +363,7 @@ function createBot({ getSettings, getPlayers, post, log }) {
     onChat(m, history) {
       const cfg = s();
       if (m.bot || !m.text) return;
+      lastHistory = history;
       const t = m.text.trim();
       const lower = t.toLowerCase();
       if (quiz && quizAnswer(m)) return;
@@ -256,6 +373,12 @@ function createBot({ getSettings, getPlayers, post, log }) {
       if (lower.startsWith('/poäng') || lower.startsWith('/poang')) return scoreBoard();
       if (lower.startsWith('/lagnamn')) return job(teamNames);
       if (lower.startsWith('/smeknamn')) return job(nicknames);
+      if (lower.startsWith('/vadvetdu')) return vadVetDu(m);
+      // Minnet: lär sig om spelaren och håller koll på kvällen
+      if (memory && !t.startsWith('/')) {
+        if (memory.onMessage(m.name, t) >= 15) job(() => updateNotes(m.name), true);
+        if (++msgCount % 20 === 0) job(() => updateSummary(history), true);
+      }
       lastActivity = Date.now();
       const tag = `@${botNameOf(cfg).toLowerCase()}`;
       if (cfg.answerMentions && lower.includes(tag)) return job(() => reply(m, history));
@@ -269,14 +392,15 @@ function createBot({ getSettings, getPlayers, post, log }) {
 
     // Speltimern tog slut (kommer från en eller flera datorer samtidigt)
     onTimerDone(names, minutes) {
-      if (!s().commentator) return;
       if (Date.now() - lastTimerDone < 60000) return;
       lastTimerDone = Date.now();
+      timerInfo = '';
+      if (memory && s().enabled) for (const n of (names && names.length ? names : getPlayers())) memory.addRound(n);
+      if (!s().commentator) return;
       job(async () => {
         const who = names && names.length ? names.join(', ') : players();
-        const text = await ask([sys(), { role: 'user', content:
-          `Speltimern på ${minutes || 20} minuter tog precis slut för ${who}. Skriv en kort, peppig kommentar (max 2 meningar) om rundan som just tog slut och påminn om att spara och ta en paus. Börja med "⏰".` }]);
-        if (text) post(clean(text));
+        timerInfo = '';
+        await generate(`Speltimern på ${minutes || 20} minuter tog precis slut för ${who}. Skriv en kort, peppig kommentar (max 2 meningar) om rundan som just tog slut och påminn om att spara och ta en paus. Börja med "⏰".`, lastHistory);
       });
     },
 
@@ -285,18 +409,19 @@ function createBot({ getSettings, getPlayers, post, log }) {
       if (!s().enabled || s().initiative === false || Date.now() - started < 30e3) return;
       if (Date.now() - (greeted.get(name) || 0) < 30 * 60e3) return;
       greeted.set(name, Date.now());
-      job(() => say(`${name} startade precis Squad Radio och är online. Hälsa ${name} välkommen i din stil, max 1–2 meningar.`), true);
+      job(() => say(`${name} startade precis Squad Radio och är online. Hälsa ${name} välkommen i din stil, max 1–2 meningar. Om du vet något om ${name} kan du nämna det.`, lastHistory), true);
     },
 
     // Timern startade eller har 5 minuter kvar
     onTimerEvent(kind, names, minutes) {
       if (!s().enabled || s().initiative === false || !once(kind, 60e3)) return;
       const who = names && names.length ? names.join(', ') : players();
+      if (kind === 'start') timerInfo = `${who} kör en timerrunda på ${minutes} minuter som startade ${hhmm(Date.now())}.`;
       if (kind === 'start') {
         if (Math.random() > 0.6) return; // inte varje gång
-        job(() => say(`${who} startade precis speltimern på ${minutes} minuter. Säg något kort och peppigt i din stil inför rundan (max 1–2 meningar).`), true);
+        job(() => say(`${who} startade precis speltimern på ${minutes} minuter. Säg något kort och peppigt i din stil inför rundan (max 1–2 meningar).`, lastHistory), true);
       } else if (kind === 'warn5') {
-        job(() => say(`Det är 5 minuter kvar på speltimern för ${who}. Påminn dem i din stil, kort (max 1–2 meningar).`), true);
+        job(() => say(`Det är 5 minuter kvar på speltimern för ${who}. Påminn dem i din stil, kort (max 1–2 meningar).`, lastHistory), true);
       }
     },
 
@@ -306,6 +431,8 @@ function createBot({ getSettings, getPlayers, post, log }) {
     },
 
     lastError: () => lastError,
+    memoryList: () => (memory ? memory.list() : []),
+    memoryForget: (name) => { if (memory) memory.forget(name); },
 
     async test() {
       const text = await ask([sys(), { role: 'user', content: 'Säg hej till gänget och presentera dig på en mening.' }]);
