@@ -134,6 +134,20 @@
     clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
     transition: filter .1s;
   }
+  .avatar.pic { background-size: cover; background-position: center; font-size: 0; }
+  .voiceRow { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+  .voiceRow input[type=range] { flex: 1; accent-color: var(--cyan); }
+  .voiceRow .vl { min-width: 74px; text-align: center; font-weight: 900; letter-spacing: .08em; color: var(--cyan); }
+  .voiceRow button.on { background: var(--lime); color: #000; }
+  .picBtns { display: flex; gap: 8px; justify-content: center; margin: -10px 0 18px; }
+  .picEd canvas { width: 260px; height: 260px; display: block; margin: 0 auto 14px; cursor: grab; border-radius: 12px; background: #0b0a24; touch-action: none; }
+  .picEd input[type=range] { width: 100%; accent-color: var(--cyan); margin-bottom: 14px; }
+  .emojiPick { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; max-height: 190px; overflow-y: auto; padding: 6px; margin-top: 6px; background: #120f38; border: 1px solid rgba(0,240,255,.35); }
+  .emojiPick small { grid-column: 1 / -1; opacity: .7; font-size: 11px; letter-spacing: .1em; margin-top: 4px; }
+  .emojiPick button { clip-path: none; background: transparent; font-size: 20px; padding: 3px 0; color: var(--text); }
+  .emojiPick button:hover { background: #24206a; }
+  .cmsg.priv .body { border: 1px dashed var(--orange); }
+  .privTag { color: var(--orange); font-weight: 900; font-size: 11px; letter-spacing: .06em; margin-right: 6px; }
   .avatar.talk { filter: drop-shadow(0 0 10px var(--lime)) brightness(1.4); }
   .who { flex: 1; min-width: 0; }
   .who b { display: block; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -156,7 +170,7 @@
 
   /* ---------- Timer ---------- */
   .timer { display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; overflow: hidden; }
-  .ringWrap { position: relative; width: min(36vh, 100%); aspect-ratio: 1; max-width: 500px; min-width: 200px; }
+  .ringWrap { position: relative; width: min(31vh, 100%); aspect-ratio: 1; max-width: 500px; min-width: 200px; }
   .ringWrap svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
   .ringBg { fill: none; stroke: #1d1a4a; stroke-width: 14; }
   .ringFg { fill: none; stroke: var(--cyan); stroke-width: 14; stroke-linecap: round;
@@ -388,7 +402,7 @@
 
       <!-- Inspelning -->
       <div class="panel">
-        <div class="ptitle">🎙 Spela in röster <span class="tag" id="recDir"></span></div>
+        <div class="ptitle">🎙 Röst och inspelning <span class="tag" id="recDir"></span></div>
         <div class="rec">
           <button class="recBtn" id="recBtn" title="Spela in">REC</button>
           <div class="recInfo">
@@ -400,6 +414,13 @@
             <div class="recFiles" id="recFiles">WAV-filer som du kan lägga ovanpå filmen i ditt videoprogram.</div>
           </div>
           <button class="b-ghost b-sm" id="openFolder">📂 Öppna mappen</button>
+        </div>
+        <div class="voiceRow" title="Röstförvrängare: gäller i samtal och när du spelar in. Dubbelklicka för normal röst.">
+          <span>🐭 Ljusare</span>
+          <input type="range" id="voiceSlider" min="-10" max="10" step="1" value="0">
+          <span>Mörkare 🐻</span>
+          <span class="vl" id="voiceLabel">NORMAL</span>
+          <button class="b-ghost b-sm" id="voiceTest" title="Hör hur du låter (använd headset)">🎧 Testa</button>
         </div>
       </div>
     </div>
@@ -423,6 +444,7 @@
       </div>
       <div class="botMenu hidden" id="botMenu"></div>
       <div class="emojiBar" id="emojiBar"></div>
+      <div class="emojiPick hidden" id="emojiPick"></div>
       <div class="mentionBox hidden" id="mentionBox"></div>
       <div class="chatInput">
         <input type="text" id="chatInput" maxlength="300" placeholder="Skriv något…" autocomplete="off">
@@ -458,6 +480,9 @@
       <div class="fld">Personlighet
         <div class="tones" id="aiTones"></div>
       </div>
+      <label class="fld hidden" id="aiCustomBox">Beskriv din egen AI-personlighet
+        <textarea id="aiCustom" rows="3" maxlength="400" placeholder="T.ex. Du är en hemlig agent som pratar i kodord och älskar bananer."></textarea>
+      </label>
       <label class="check"><input type="checkbox" id="aiMentions"> Svara när någon skriver @namn</label>
       <label class="check"><input type="checkbox" id="aiCommentator"> Kommentera när speltimern tar slut</label>
       <label class="check"><input type="checkbox" id="aiInitiative"> Tar eget initiativ (hoppar in i snacket, hälsar, peppar, påminner)</label>
@@ -484,7 +509,24 @@
     <p>Välj ditt gamer-namn och en figur.</p>
     <input type="text" id="nameInput" maxlength="24" placeholder="Ditt namn" autocomplete="off">
     <div class="avatars" id="avatarGrid"></div>
+    <div class="picBtns">
+      <button class="b-ghost b-sm" id="picPick">📷 Egen bild från datorn</button>
+      <button class="b-ghost b-sm hidden" id="picEdit">✏ Justera</button>
+      <button class="b-ghost b-sm hidden" id="picRemove">✖ Ta bort bilden</button>
+      <input type="file" id="picInput" accept="image/*" class="hidden">
+    </div>
     <button class="b-lime b-big" id="setupGo" style="width:100%">Kör! 🚀</button>
+  </div>
+</div>
+
+<!-- Profilbild: zooma och flytta -->
+<div class="overlay setup picEd hidden" id="picEd">
+  <div class="box panel">
+    <h1><span class="glow-c">DIN BILD</span></h1>
+    <p>Dra i bilden för att flytta den. Zooma med reglaget eller mushjulet.</p>
+    <canvas id="picCanvas" width="520" height="520"></canvas>
+    <input type="range" id="picZoom" min="1" max="4" step="0.01" value="1">
+    <div class="rowBtns"><button class="b-lime" id="picSave">💾 Använd bilden</button><button class="b-ghost" id="picCancel">Avbryt</button></div>
   </div>
 </div>
 
@@ -558,8 +600,25 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  // Profilbild för ett id eller namn (null = använd emojin)
+  let myPic = '';
+  function picFor(key) {
+    if (!key) return null;
+    if ((key === myId || key === myName) && myPic) return `/api/pic/${myId}?h=${myPic}`;
+    if (key === myId || key === myName) return null;
+    let p = peers.get(key);
+    if (!p) for (const x of peers.values()) if (x.name === key) { p = x; break; }
+    return p && p.pic ? `/api/pic/${p.id}?h=${p.pic}` : null;
+  }
+  function setAvatar(a, key, emoji) {
+    const url = picFor(key);
+    a.classList.toggle('pic', !!url);
+    a.style.backgroundImage = url ? `url("${url}")` : '';
+    a.textContent = emoji || '🙂';
+  }
   function avatarEl(id, emoji, size) {
-    const a = el('div', 'avatar', emoji || '🙂');
+    const a = el('div', 'avatar');
+    setAvatar(a, id, emoji);
     a.style.setProperty('--h', hue(id));
     if (size) a.style.setProperty('--size', size + 'px');
     return a;
@@ -594,6 +653,7 @@
     $('connText').textContent = on ? 'Online' : 'Ansluter…';
   }
 
+  let lastPics = '';
   function onLocal(m) {
     switch (m.type) {
       case 'welcome':
@@ -601,13 +661,17 @@
         myId = m.id; info = m;
         $('connText').title = `Version ${m.version}`;
         if (m.update) showUpdate(m.update);
+        myPic = m.pic || '';
         applySettings(m.settings, m.tones);
+        renderMe(); renderPicBtns();
         $('myIp').textContent = m.addresses.length ? `Din IP: ${m.addresses.join(', ')}` : '';
         $('recDir').textContent = '';
         $('recDir').title = m.recDir;
         break;
       case 'peers': {
         peers = new Map(m.peers.map((p) => [p.id, p]));
+        const pics = m.peers.map((p) => p.id + p.pic).join();
+        if (pics !== lastPics) { lastPics = pics; renderChat(); }
         checkGone();
         renderAll();
         break;
@@ -619,6 +683,7 @@
       case 'bot': botStatus = m; renderBot(); break;
       case 'aiModels': fillModels(m); break;
       case 'memoryList': renderMemory(m); break;
+      case 'myPic': myPic = m.pic || ''; renderMe(); renderPicBtns(); renderAll(); renderChat(); break;
       case 'aiTest':
         $('aiTest').disabled = false;
         $('aiResult').textContent = m.ok ? `✅ ${m.text}` : `❌ ${m.error}`;
@@ -915,10 +980,85 @@
   document.addEventListener('pointerdown', () => { audioCtx(); setTimeout(checkSoundGate, 100); });
 
   // ---------- Mikrofon ----------
-  function getMic() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('Ingen mikrofon i det här fönstret.'));
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+  // Röstförvrängare: mikrofonen går genom en AudioWorklet som flyttar tonhöjden.
+  // Två läshuvuden i en ringbuffert glider åt varsitt håll och tonas in/ut om vartannat.
+  const VOICE_WORKLET = `class V extends AudioWorkletProcessor{
+    static get parameterDescriptors(){return[{name:'ratio',defaultValue:1,minValue:0.4,maxValue:2.5}]}
+    constructor(){super();this.N=8192;this.b=new Float32Array(this.N);this.w=0;this.ph=0;this.win=Math.round(sampleRate*0.045)}
+    tap(ph){let pos=this.w-(ph*this.win+2);while(pos<0)pos+=this.N;const i=Math.floor(pos),f=pos-i,a=this.b[i%this.N],c=this.b[(i+1)%this.N];return a+(c-a)*f}
+    process(ins,outs,par){const inp=ins[0]&&ins[0][0],o=outs[0]&&outs[0][0];if(!o)return true;const r=par.ratio[0],N=this.N;
+      for(let k=0;k<o.length;k++){const x=inp?inp[k]:0;this.b[this.w]=x;
+        if(Math.abs(r-1)<0.005){o[k]=x}else{this.ph+=(1-r)/this.win;this.ph-=Math.floor(this.ph);const p2=(this.ph+0.5)%1,g1=Math.sin(Math.PI*this.ph),g2=Math.sin(Math.PI*p2);o[k]=this.tap(this.ph)*g1*g1+this.tap(p2)*g2*g2}
+        this.w=(this.w+1)%N}
+      for(let c=1;c<outs[0].length;c++)outs[0][c].set(o);return true}}
+    registerProcessor('lt-voice',V)`;
+  let modulesReady = null;
+  function loadWorklets(ctx) {
+    if (!modulesReady) modulesReady = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET + '\n' + VOICE_WORKLET], { type: 'text/javascript' })));
+    return modulesReady;
   }
+  let voiceLevel = 0; // -10 (ljusare) … 10 (mörkare)
+  const voiceNodes = new Set();
+  const voiceRatio = () => Math.pow(2, (-voiceLevel * 0.8) / 12); // ±8 halvtoner
+  function voiceText() {
+    if (!voiceLevel) return 'NORMAL';
+    const v = Math.abs(voiceLevel);
+    if (voiceLevel < 0) return v > 6 ? '🐭 PIP' : v > 3 ? 'LJUSARE' : 'LITE LJUS';
+    return v > 6 ? '🐻 MONSTER' : v > 3 ? 'MÖRKARE' : 'LITE MÖRK';
+  }
+  function setVoice(v, save) {
+    voiceLevel = Math.max(-10, Math.min(10, Math.round(Number(v) || 0)));
+    $('voiceSlider').value = voiceLevel;
+    $('voiceLabel').textContent = voiceText();
+    if (voiceNodes.size) { const ctx = audioCtx(); for (const n of voiceNodes) n.parameters.get('ratio').setTargetAtTime(voiceRatio(), ctx.currentTime, 0.03); }
+    if (save && settings) { settings.voice = voiceLevel; local({ type: 'saveSettings', settings: { voice: voiceLevel } }); }
+  }
+  async function getMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Ingen mikrofon i det här fönstret.');
+    const raw = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    try {
+      const ctx = audioCtx();
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') return raw; // ljudet är blockerat: kör utan förvrängning hellre än tyst
+      await loadWorklets(ctx);
+      const src = ctx.createMediaStreamSource(raw);
+      const node = new AudioWorkletNode(ctx, 'lt-voice', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      node.parameters.get('ratio').value = voiceRatio();
+      const dest = ctx.createMediaStreamDestination();
+      src.connect(node); node.connect(dest);
+      voiceNodes.add(node);
+      const track = dest.stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop(); raw.getTracks().forEach((t) => t.stop()); voiceNodes.delete(node);
+        try { src.disconnect(); node.disconnect(); } catch { /* ignore */ }
+      };
+      return dest.stream;
+    } catch (e) {
+      console.warn('Röstförvrängaren startade inte', e);
+      return raw;
+    }
+  }
+  // 🎧 Testa: hör din egen röst med förvrängningen
+  let voicePreview = null;
+  async function toggleVoiceTest() {
+    if (voicePreview) {
+      voicePreview.src.disconnect(); voicePreview.stream.getTracks().forEach((t) => t.stop());
+      voicePreview = null; $('voiceTest').classList.remove('on'); return;
+    }
+    try {
+      const stream = await getMic();
+      const src = audioCtx().createMediaStreamSource(stream);
+      src.connect(audioCtx().destination);
+      voicePreview = { stream, src };
+      $('voiceTest').classList.add('on');
+      toast('🎧 Prata så hör du dig själv. Använd headset, annars tjuter det!', 'var(--cyan)');
+    } catch (e) { toast(micError(e), 'var(--red)'); }
+  }
+  $('voiceSlider').addEventListener('input', () => setVoice($('voiceSlider').value, false));
+  $('voiceSlider').addEventListener('change', () => setVoice($('voiceSlider').value, true));
+  $('voiceSlider').addEventListener('dblclick', () => setVoice(0, true));
+  $('voiceTest').addEventListener('click', toggleVoiceTest);
   function micError(e) {
     if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'Du måste tillåta mikrofonen för att kunna ringa och spela in.';
     if (e && e.name === 'NotFoundError') return 'Hittar ingen mikrofon. Är headsetet inkopplat?';
@@ -1252,7 +1392,6 @@
   // som skriver WAV-filer i mappen "Squad Radio inspelningar".
   const WORKLET = `class R extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('lt-rec',R)`;
   let rec = null; // { started, tracks: [{ id, node, bus, parts, samples, label }], micStream, micSrc }
-  let workletReady = null;
 
   async function makeTrack(label, ctx) {
     const res = await fetch(`/api/rec/start?rate=${ctx.sampleRate}&label=${encodeURIComponent(label)}`, { method: 'POST' });
@@ -1283,8 +1422,7 @@
     if (!wantMine && !wantAll) return toast('Välj vad du vill spela in', 'var(--orange)');
     const ctx = audioCtx();
     try {
-      if (!workletReady) workletReady = ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
-      await workletReady;
+      await loadWorklets(ctx);
       const micStream = await getMic();
       rec = { started: Date.now(), tracks: [], micStream };
       rec.micSrc = ctx.createMediaStreamSource(micStream);
@@ -1341,7 +1479,14 @@
   // ---------- Chatt ----------
   let chatMsgs = [];
   let unread = 0;
-  const EMOJIS = ['😂', '🔥', '👍', '💀', '😎', '🎮', '🏆', '😡', 'GG', 'EZ'];
+  const EMOJIS = ['😂', '🔥', '👍', '💀', '😎', '🎮', '🏆', '😡', 'GG', 'EZ', '😀'];
+  const EMOJI_GROUPS = {
+    'Glad': ['😀', '😁', '😂', '🤣', '😅', '😆', '😊', '😉', '😎', '🤩', '😍', '🥰', '😜', '🤪', '😇', '🥳'],
+    'Annat humör': ['🤔', '😮', '😱', '🤯', '😭', '😢', '🥺', '😤', '😡', '🤬', '🙄', '😴', '🥱', '🫠', '🤫', '🤡', '😬', '🤐'],
+    'Händer': ['👍', '👎', '👏', '🙌', '💪', '🤝', '✌️', '🫡', '👋', '🤞', '👊', '🙏'],
+    'Gaming': ['🎮', '🕹️', '🏆', '🥇', '🎯', '⚔️', '🗡️', '🛡️', '🏹', '💣', '💥', '🔥', '⚡', '💯', '⭐', '✨', '🚀', '🐢', '🐌', '🧱', '⛏️', '👾', '🤖', '👻', '💀', '☠️', '🐐', '🧠', '👀'],
+    'Mat och kul': ['🍕', '🍔', '🍟', '🌭', '🍿', '🍩', '🍪', '🍦', '🍬', '🥤', '🎉', '🎂', '❤️', '💔', '💩', '🦄', '🐶', '🐱', '🦖', '🐉'],
+  };
   const hm = (ts) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const dayOf = (ts) => new Date(ts).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' });
   const isEmojiOnly = (t) => t.length <= 8 && /^(\p{Extended_Pictographic}|\u200d|\ufe0f|\p{Emoji_Modifier}|\s)+$/u.test(t);
@@ -1357,6 +1502,7 @@
     const nm = el('b', '', c.name); nm.style.color = `hsl(${hue(c.name)} 90% 70%)`;
     meta.append(nm);
     if (c.bot) meta.append(el('span', 'botChip', 'AI'));
+    if (c.to) { row.classList.add('priv'); meta.append(el('span', 'privTag', `🔒 till ${c.to.join(', ')}`)); }
     meta.append(document.createTextNode(hm(c.ts)));
     body.appendChild(meta);
     if (c.text) body.appendChild(el('div', 'txt', c.text));
@@ -1442,8 +1588,15 @@
     const t = $('chatInput').value.trim();
     if (!t) return;
     if (!ready) return openSetup();
+    if (/^\/(clear|rensa)$/i.test(t)) {
+      local({ type: 'chatClear' });
+      $('chatInput').value = '';
+      toast('🧹 Chatten är rensad på din dator', 'var(--lime)');
+      return;
+    }
     local({ type: 'chat', text: t });
     $('chatInput').value = '';
+    $('emojiPick').classList.add('hidden');
   }
   $('chatSend').addEventListener('click', sendText);
   // @-förslag: AI:n och alla som är online. Tab/Enter väljer, pilar flyttar, Esc stänger.
@@ -1513,9 +1666,24 @@
     b.addEventListener('click', () => {
       const i = $('chatInput');
       if (/^[A-Z]+$/.test(em)) { if (ready) local({ type: 'chat', text: em }); return; } // GG/EZ skickas direkt
+      if (em === '😀') { $('emojiPick').classList.toggle('hidden'); return; } // fler emojis
       i.value += em; i.focus();
     });
     $('emojiBar').appendChild(b);
+  }
+  $('emojiBar').lastChild.textContent = '😀+';
+  $('emojiBar').lastChild.title = 'Fler emojis';
+  for (const [group, list] of Object.entries(EMOJI_GROUPS)) {
+    $('emojiPick').appendChild(el('small', '', group.toUpperCase()));
+    for (const em of list) {
+      const b = el('button', '', em);
+      b.addEventListener('click', () => {
+        const i = $('chatInput'), pos = i.selectionStart ?? i.value.length;
+        i.value = i.value.slice(0, pos) + em + i.value.slice(pos);
+        i.focus(); i.setSelectionRange(pos + em.length, pos + em.length);
+      });
+      $('emojiPick').appendChild(b);
+    }
   }
   $('lightbox').addEventListener('click', () => $('lightbox').classList.add('hidden'));
 
@@ -1661,6 +1829,7 @@
     if (!timer.running && timer.remainingMs === timer.totalMs && st.timer.minutes * 60000 !== timer.totalMs) { setTimerTotal(st.timer.minutes * 60000); drawTimer(); }
     $('syncCheck').checked = st.timer.sync;
     $('recMine').checked = st.rec.mine; $('recAll').checked = st.rec.all;
+    setVoice(st.voice || 0, false);
     renderSync();
   }
 
@@ -1706,10 +1875,13 @@
         // Hade man rollens standardnamn ifyllt byts det till den nya rollens namn
         if ($('aiName').value.trim() === nameFor(pickTone)) $('aiName').value = '';
         pickTone = k; $('aiName').placeholder = nameFor(k);
+        $('aiCustomBox').classList.toggle('hidden', k !== 'eget');
         for (const x of t.children) x.classList.toggle('sel', x === b); clickSound();
       });
       t.appendChild(b);
     }
+    $('aiCustom').value = a.customTone || '';
+    $('aiCustomBox').classList.toggle('hidden', pickTone !== 'eget');
     $('aiResult').textContent = '';
     $('aiFields').classList.toggle('off', !a.enabled);
     $('settingsOv').classList.remove('hidden');
@@ -1720,6 +1892,7 @@
       model: $('aiModel').value, tone: pickTone, botName: $('aiName').value.trim(),
       answerMentions: $('aiMentions').checked, commentator: $('aiCommentator').checked,
       initiative: $('aiInitiative').checked, chattiness: $('aiChatty').value,
+      customTone: $('aiCustom').value.trim(),
     };
   }
   function saveAi() { local({ type: 'saveSettings', settings: { ai: collectAi() } }); }
@@ -1791,7 +1964,83 @@
 
   // ---------- Profil ----------
   let pickAvatar = myAvatar;
+  function renderPicBtns() {
+    $('picEdit').classList.toggle('hidden', !picSrc);
+    $('picRemove').classList.toggle('hidden', !myPic);
+  }
+  // Redigeraren: bilden ritas i en kvadrat, man drar för att flytta och zoomar
+  let picSrc = null; // { img, zoom, x, y } x/y = bildens mitt i kvadratens koordinater (0..1)
+  function drawPic(cv, size, round) {
+    const g = cv.getContext('2d'), p = picSrc;
+    g.clearRect(0, 0, size, size);
+    const base = size / Math.min(p.img.width, p.img.height); // minsta sidan fyller rutan vid zoom 1
+    const w = p.img.width * base * p.zoom, h = p.img.height * base * p.zoom;
+    g.drawImage(p.img, p.x * size - w / 2, p.y * size - h / 2, w, h);
+    if (round) { // visa hur sexhörningen skär bilden
+      g.save(); g.fillStyle = 'rgba(11,10,36,.65)';
+      g.beginPath(); g.rect(0, 0, size, size);
+      g.moveTo(size * .25, 0); g.lineTo(size * .75, 0); g.lineTo(size, size / 2); g.lineTo(size * .75, size); g.lineTo(size * .25, size); g.lineTo(0, size / 2); g.closePath();
+      g.fill('evenodd'); g.restore();
+    }
+  }
+  function clampPic() {
+    const p = picSrc, cv = $('picCanvas');
+    const base = 1 / Math.min(p.img.width, p.img.height);
+    const w = p.img.width * base * p.zoom, h = p.img.height * base * p.zoom;
+    p.x = Math.min(w / 2, Math.max(1 - w / 2, p.x)); p.y = Math.min(h / 2, Math.max(1 - h / 2, p.y));
+    drawPic(cv, cv.width, true);
+  }
+  function openPicEditor(img) {
+    picSrc = { img, zoom: 1, x: .5, y: .5 };
+    $('picZoom').value = 1;
+    $('picEd').classList.remove('hidden');
+    clampPic(); renderPicBtns();
+  }
+  $('picPick').addEventListener('click', () => $('picInput').click());
+  $('picInput').addEventListener('change', () => {
+    const f = $('picInput').files[0]; $('picInput').value = '';
+    if (!f) return;
+    if (!f.type.startsWith('image/')) return toast('Välj en bild', 'var(--orange)');
+    const img = new Image();
+    img.onload = () => openPicEditor(img);
+    img.onerror = () => toast('Kunde inte läsa bilden', 'var(--red)');
+    img.src = URL.createObjectURL(f);
+  });
+  $('picEdit').addEventListener('click', () => { if (picSrc) { $('picEd').classList.remove('hidden'); clampPic(); } });
+  $('picZoom').addEventListener('input', () => { picSrc.zoom = Number($('picZoom').value); clampPic(); });
+  $('picCanvas').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    picSrc.zoom = Math.max(1, Math.min(4, picSrc.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+    $('picZoom').value = picSrc.zoom; clampPic();
+  }, { passive: false });
+  let picDrag = null;
+  $('picCanvas').addEventListener('pointerdown', (e) => { picDrag = { x: e.clientX, y: e.clientY }; $('picCanvas').setPointerCapture(e.pointerId); });
+  $('picCanvas').addEventListener('pointermove', (e) => {
+    if (!picDrag) return;
+    const r = $('picCanvas').getBoundingClientRect();
+    picSrc.x += (e.clientX - picDrag.x) / r.width; picSrc.y += (e.clientY - picDrag.y) / r.height;
+    picDrag = { x: e.clientX, y: e.clientY }; clampPic();
+  });
+  $('picCanvas').addEventListener('pointerup', () => { picDrag = null; });
+  $('picCancel').addEventListener('click', () => $('picEd').classList.add('hidden'));
+  $('picSave').addEventListener('click', () => {
+    const out = document.createElement('canvas'); out.width = out.height = 256;
+    drawPic(out, 256, false);
+    $('picSave').disabled = true;
+    out.toBlob(async (blob) => {
+      try {
+        const r = await fetch('/api/mypic', { method: 'POST', body: blob });
+        if (!r.ok) throw new Error((await r.json()).error || 'Gick inte att spara');
+        $('picEd').classList.add('hidden');
+        toast('📷 Ny profilbild!', 'var(--lime)');
+      } catch (e) { toast(e.message, 'var(--red)'); }
+      $('picSave').disabled = false;
+    }, 'image/jpeg', 0.88);
+  });
+  $('picRemove').addEventListener('click', () => { fetch('/api/mypic', { method: 'DELETE' }); picSrc = null; renderPicBtns(); });
+
   function openSetup() {
+    renderPicBtns();
     $('nameInput').value = myName;
     pickAvatar = myAvatar;
     const g = $('avatarGrid'); g.innerHTML = '';
@@ -1817,7 +2066,7 @@
   }
   function renderMe() {
     $('meName').textContent = myName || '—';
-    const a = $('meAvatar'); a.textContent = myAvatar; a.style.setProperty('--h', hue(myId || myName));
+    const a = $('meAvatar'); setAvatar(a, myId || myName, myAvatar); a.style.setProperty('--h', hue(myId || myName));
   }
   $('setupGo').addEventListener('click', saveSetup);
   $('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveSetup(); });

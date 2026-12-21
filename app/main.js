@@ -86,8 +86,9 @@ const DEFAULT_SETTINGS = {
   rec: { mine: true, all: false },
   ai: {
     enabled: false, host: 'http://localhost:11434', model: '', tone: 'strang_pappa', botName: '',
-    commentator: true, answerMentions: true, initiative: true, chattiness: 'normal',
+    commentator: true, answerMentions: true, initiative: true, chattiness: 'normal', customTone: '',
   },
+  voice: 0,
   v: 2,
 };
 function sanitizeSettings(raw, base) {
@@ -114,8 +115,10 @@ function sanitizeSettings(raw, base) {
     if (typeof a.host === 'string' && /^https?:\/\/[\w.\-\[\]:]+\/?$/.test(a.host.trim())) out.ai.host = a.host.trim().replace(/\/$/, '');
     if (typeof a.model === 'string') out.ai.model = clip(a.model, 100).trim();
     if (typeof a.tone === 'string' && TONE_NAMES[a.tone]) out.ai.tone = a.tone;
+    if (typeof a.customTone === 'string') out.ai.customTone = clip(a.customTone, 400).trim();
     if (typeof a.botName === 'string' && (a.botName.trim() === '' || /^[\p{L}\p{N}_-]{1,20}$/u.test(a.botName.trim()))) out.ai.botName = a.botName.trim();
   }
+  if (Number.isFinite(Number(r.voice))) out.voice = Math.max(-10, Math.min(10, Math.round(Number(r.voice))));
   out.v = 2;
   return out;
 }
@@ -134,7 +137,40 @@ const me = {
   name: settings.profile.name,
   avatar: settings.profile.avatar,
   busy: false,
+  pic: '',
 };
+// Egen profilbild (JPEG) och andras bilder som vi har hämtat
+const picFile = path.join(dataDir, 'profilbild.jpg');
+const picCacheDir = path.join(dataDir, 'profilbilder');
+fs.mkdirSync(picCacheDir, { recursive: true });
+const picHash = (buf) => crypto.createHash('sha1').update(buf).digest('hex').slice(0, 10);
+try { me.pic = picHash(fs.readFileSync(picFile)); } catch { me.pic = ''; }
+const validPic = (h) => typeof h === 'string' && /^[0-9a-f]{10}$/.test(h);
+const isJpeg = (b) => b.length > 100 && b[0] === 0xff && b[1] === 0xd8;
+const picLoads = new Map();
+// Hämta en annan dators bild (en gång per version) och spara den här
+function peerPic(p, cb) {
+  const file = path.join(picCacheDir, `${p.id.replace(/[^0-9a-f]/g, '')}-${p.pic}.jpg`);
+  if (fs.existsSync(file)) return cb(file);
+  if (picLoads.has(file)) return picLoads.get(file).push(cb);
+  picLoads.set(file, [cb]);
+  const done = (ok) => { const cbs = picLoads.get(file) || []; picLoads.delete(file); for (const f of cbs) f(ok ? file : null); };
+  const req = http.get({ host: p.ip, port: p.port, path: '/api/mypic', agent, timeout: 5000 }, (res) => {
+    const chunks = []; let size = 0;
+    res.on('data', (d) => { size += d.length; if (size > 400e3) req.destroy(); else chunks.push(d); });
+    res.on('end', () => {
+      const buf = Buffer.concat(chunks);
+      if (res.statusCode !== 200 || !isJpeg(buf)) return done(false);
+      try {
+        for (const f of fs.readdirSync(picCacheDir)) if (f.startsWith(`${p.id}-`)) fs.rmSync(path.join(picCacheDir, f), { force: true });
+        fs.writeFileSync(file, buf);
+        done(true);
+      } catch { done(false); }
+    });
+  });
+  req.on('error', () => done(false));
+  req.on('timeout', () => req.destroy());
+}
 const aiOn = () => settings.ai.enabled && !!settings.ai.model;
 
 function lanAddresses() {
@@ -185,13 +221,14 @@ function upsertPeer(info, ip, manual) {
     busy: !!info.busy,
     ai: !!info.ai,
     botName: clip(info.bn, 20),
+    pic: validPic(info.pic) ? info.pic : (info.pic === '' ? '' : (old && old.pic) || ''),
     ip: cleanIp(ip),
     port: Number(info.port) || PORT,
     lastSeen: Date.now(),
     manual: manual || (old && old.manual) || false,
   };
   const changed = !old || old.name !== p.name || old.avatar !== p.avatar || old.busy !== p.busy || old.ip !== p.ip
-    || old.port !== p.port || old.ai !== p.ai || old.botName !== p.botName;
+    || old.port !== p.port || old.ai !== p.ai || old.botName !== p.botName || old.pic !== p.pic;
   peers.set(p.id, p);
   if (changed) pushPeers();
   if (!old) {
@@ -201,7 +238,7 @@ function upsertPeer(info, ip, manual) {
 }
 
 function beaconPayload() {
-  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT, ai: aiOn(), bn: botNameOf(settings.ai) };
+  return { app: 'squad-radio', v: VERSION, id: me.id, name: me.name, avatar: me.avatar, busy: me.busy, port: PORT, ai: aiOn(), bn: botNameOf(settings.ai), pic: me.pic };
 }
 
 // UDP: ropa ut oss och lyssna efter andra
@@ -253,7 +290,7 @@ const agent = new http.Agent({ keepAlive: true, maxSockets: 4 });
 function sendToPeer(id, msg) {
   const p = peers.get(id);
   if (!p) return notifyUi({ type: 'sendfail', to: id, msgType: msg && msg.type });
-  const body = JSON.stringify({ from: me.id, to: id, name: me.name, avatar: me.avatar, port: PORT, msg });
+  const body = JSON.stringify({ from: me.id, to: id, name: me.name, avatar: me.avatar, pic: me.pic, port: PORT, msg });
   const req = http.request({
     host: p.ip, port: p.port, path: '/api/msg', method: 'POST', agent, timeout: 4000,
     headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
@@ -270,7 +307,7 @@ function notifyUi(m) {
   for (const ws of uiSockets) if (ws.readyState === 1) ws.send(s);
 }
 function peerList() {
-  return [...peers.values()].map(({ id, name, avatar, busy, ip, manual }) => ({ id, name, avatar, busy, ip, manual }));
+  return [...peers.values()].map(({ id, name, avatar, busy, ip, manual, pic }) => ({ id, name, avatar, busy, ip, manual, pic }));
 }
 function pushPeers() { notifyUi({ type: 'peers', peers: peerList() }); pushBot(); }
 
@@ -307,7 +344,7 @@ function postBotMessage(text) {
 }
 function maybeBot(m) {
   // Bara levande meddelanden kommer hit (inte historik), så klockskillnader mellan datorer spelar ingen roll
-  if (!isBotLeader() || m.bot) return;
+  if (!isBotLeader() || m.bot || m.to) return; // privata meddelanden lägger sig AI:n inte i
   try { bot.onChat(m, chat); } catch (e) { log('Botfel:', e.message); }
 }
 function timerDone(names, minutes) {
@@ -328,9 +365,6 @@ function timerEvent(kind, names, minutes) {
 // och när en dator dyker upp hämtar vi dess historik och slår ihop den med vår.
 const CHAT_MAX = 500;
 const chatFile = path.join(dataDir, 'chatt.json');
-let chat = [];
-try { chat = JSON.parse(fs.readFileSync(chatFile, 'utf8')).filter(validChat); } catch { chat = []; }
-const chatIds = new Set(chat.map((m) => m.id));
 
 // ---------- Bilder och videoklipp ----------
 const mediaDir = path.join(dataDir, 'media');
@@ -370,6 +404,14 @@ function fetchMedia(att, p) {
   req.on('timeout', () => req.destroy());
 }
 
+// Privata meddelanden: "to" = namnen på mottagarna (avsändaren ser dem också)
+const validTo = (to) => Array.isArray(to) && to.length > 0 && to.length <= 8 && to.every((n) => typeof n === 'string' && n.length && n.length <= 24);
+const lc = (s) => String(s || '').toLowerCase();
+const canSee = (m, name) => !m.to || lc(m.name) === lc(name) || m.to.some((n) => lc(n) === lc(name));
+// /clear: allt äldre än det här visas inte och tas inte emot igen
+const clearFile = path.join(dataDir, 'chatt-rensad.txt');
+let chatClearedAt = 0;
+try { chatClearedAt = Number(fs.readFileSync(clearFile, 'utf8')) || 0; } catch { /* aldrig rensad */ }
 function validChat(m) {
   return m && typeof m.id === 'string' && m.id.length <= 32 && typeof m.text === 'string'
     && (m.text.length || validAtt(m.att)) && m.text.length <= 500 && Number.isFinite(m.ts) && typeof m.name === 'string';
@@ -378,6 +420,7 @@ function cleanChat(m) {
   const c = { id: clip(m.id, 32), ts: Math.round(m.ts), name: clip(m.name, 24), avatar: clip(m.avatar, 8), text: clip(m.text, 500) };
   if (validAtt(m.att)) c.att = { id: m.att.id, mime: m.att.mime, size: m.att.size, kind: MEDIA_TYPES[m.att.mime][1] };
   if (m.bot === true) c.bot = true;
+  if (validTo(m.to)) c.to = m.to.map((n) => clip(n, 24));
   return c;
 }
 // Till appfönstret: tala om vilka bilagor som finns här
@@ -394,7 +437,7 @@ function saveChat() {
 function mergeChat(list, source) {
   const added = [];
   for (const raw of list || []) {
-    if (!validChat(raw) || chatIds.has(raw.id)) continue;
+    if (!validChat(raw) || chatIds.has(raw.id) || raw.ts <= chatClearedAt) continue;
     const m = cleanChat(raw);
     chatIds.add(m.id);
     chat.push(m);
@@ -412,6 +455,10 @@ function mergeChat(list, source) {
   saveChat();
   return added;
 }
+// Läs in chatten först här, när allt den behöver är definierat
+let chat = [];
+try { chat = JSON.parse(fs.readFileSync(chatFile, 'utf8')).filter(validChat).map(cleanChat); } catch (e) { if (e.code !== 'ENOENT') log('Chattfel:', e.message); chat = []; }
+const chatIds = new Set(chat.map((m) => m.id));
 function postJson(p, pathName, obj) {
   const body = JSON.stringify(obj);
   const req = http.request({
@@ -423,7 +470,7 @@ function postJson(p, pathName, obj) {
   req.end(body);
 }
 function pullChat(p) {
-  const req = http.get({ host: p.ip, port: p.port, path: '/api/chat', agent, timeout: 4000 }, (res) => {
+  const req = http.get({ host: p.ip, port: p.port, path: `/api/chat?name=${encodeURIComponent(me.name || '')}`, agent, timeout: 4000 }, (res) => {
     const chunks = []; let size = 0;
     res.on('data', (d) => { size += d.length; if (size > 2e6) req.destroy(); else chunks.push(d); });
     res.on('end', () => {
@@ -439,15 +486,44 @@ function pullChat(p) {
   req.on('error', () => {});
   req.on('timeout', () => req.destroy());
 }
+// Vilka spelare (inte AI:n) taggas med @namn i texten?
+function mentionedPlayers(text) {
+  const t = lc(text), found = [];
+  const names = [...new Set([...peers.values()].map((p) => p.name))].sort((a, b) => b.length - a.length);
+  for (const n of names) {
+    const tag = '@' + lc(n);
+    let i = t.indexOf(tag);
+    while (i >= 0) {
+      const next = t[i + tag.length];
+      if ((i === 0 || /\s/.test(t[i - 1])) && (next === undefined || !/[\p{L}\p{N}_-]/u.test(next))) { found.push(n); break; }
+      i = t.indexOf(tag, i + 1);
+    }
+  }
+  return found;
+}
 function sendChat(text, att) {
   text = String(text || '').trim().slice(0, 500);
   if (att && !(validAtt(att) && haveMedia(att))) att = null;
   if ((!text && !att) || !me.name) return;
-  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: me.name, avatar: me.avatar, text, att });
+  // @namn på en spelare = privat meddelande (men inte om AI:n också är taggad)
+  const botTag = '@' + lc(botNameOf(settings.ai));
+  const l = botLeader();
+  const botTagged = lc(text).includes(botTag) || (l && l.botName && lc(text).includes('@' + lc(l.botName)));
+  const to = botTagged ? [] : mentionedPlayers(text).filter((n) => lc(n) !== lc(me.name));
+  const m = cleanChat({ id: crypto.randomBytes(8).toString('hex'), ts: Date.now(), name: me.name, avatar: me.avatar, text, att, to: to.length ? to : undefined });
   mergeChat([m]);
   notifyUi({ type: 'chat', msg: forUi(m), mine: true });
   setImmediate(() => maybeBot(m));
-  for (const p of peers.values()) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
+  for (const p of peers.values()) if (canSee(m, p.name)) postJson(p, '/api/chat', { msg: m, from: me.id, port: PORT });
+}
+function clearChat() {
+  chatClearedAt = Date.now();
+  try { fs.writeFileSync(clearFile, String(chatClearedAt)); } catch { /* ignore */ }
+  for (const m of chat) if (m.att) fs.rm(mediaPath(m.att), { force: true }, () => {});
+  chat = [];
+  chatIds.clear();
+  saveChat();
+  notifyUi({ type: 'chatHistory', messages: [] });
 }
 
 // ---------- Inspelningar (WAV) ----------
@@ -495,8 +571,13 @@ const server = http.createServer((req, res) => {
 
   // Öppet för andra datorer på nätverket
   if (url.pathname === '/api/info') return json(res, 200, beaconPayload());
+  if (url.pathname === '/api/mypic' && req.method === 'GET') {
+    if (!me.pic) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-cache' });
+    return fs.createReadStream(picFile).pipe(res);
+  }
   if (url.pathname === '/api/ping') return json(res, 200, { ok: true, app: 'squad-radio' });
-  if (url.pathname === '/api/chat' && req.method === 'GET') return json(res, 200, chat);
+  if (url.pathname === '/api/chat' && req.method === 'GET') { const who = url.searchParams.get('name') || ''; return json(res, 200, chat.filter((m) => canSee(m, who))); }
   if (url.pathname === '/api/chat' && req.method === 'POST') {
     return readBody(req, 16 * 1024, (buf) => {
       try {
@@ -542,7 +623,7 @@ const server = http.createServer((req, res) => {
       if (!m || m.to !== me.id || typeof m.from !== 'string') return json(res, 404, {});
       // Lär känna avsändaren även om UDP inte når fram
       if (!peers.has(m.from) && m.name) {
-        upsertPeer({ app: 'squad-radio', id: m.from, name: m.name, avatar: m.avatar, port: m.port || PORT }, req.socket.remoteAddress, false);
+        upsertPeer({ app: 'squad-radio', id: m.from, name: m.name, avatar: m.avatar, pic: m.pic, port: m.port || PORT }, req.socket.remoteAddress, false);
       }
       const p = peers.get(m.from);
       if (p) p.lastSeen = Date.now();
@@ -590,6 +671,36 @@ const server = http.createServer((req, res) => {
     recordings.delete(id);
     return json(res, 200, { ok: true, file: path.basename(r.file), seconds: r.bytes / 2 / r.rate });
   }
+  // Profilbilder: egen bild sparas, andras hämtas från deras dator
+  if (url.pathname === '/api/mypic' && req.method === 'POST') {
+    return readBody(req, 400e3, (buf) => {
+      if (!isJpeg(buf)) return json(res, 400, { error: 'Bilden blev konstig' });
+      try { fs.writeFileSync(picFile, buf); } catch (e) { return json(res, 500, { error: e.message }); }
+      me.pic = picHash(buf);
+      sendBeacon();
+      notifyUi({ type: 'myPic', pic: me.pic });
+      json(res, 200, { pic: me.pic });
+    });
+  }
+  if (url.pathname === '/api/mypic' && req.method === 'DELETE') {
+    fs.rmSync(picFile, { force: true });
+    me.pic = '';
+    sendBeacon();
+    notifyUi({ type: 'myPic', pic: '' });
+    return json(res, 200, { pic: '' });
+  }
+  const pm = url.pathname.match(/^\/api\/pic\/([0-9a-f]{1,32})$/);
+  if (pm && req.method === 'GET') {
+    const send = (file) => {
+      if (!file) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=31536000' });
+      fs.createReadStream(file).on('error', () => res.end()).pipe(res);
+    };
+    if (pm[1] === me.id) return send(me.pic ? picFile : null);
+    const p = peers.get(pm[1]);
+    if (!p || !p.pic) return send(null);
+    return peerPic(p, send);
+  }
   if (url.pathname === '/api/upload' && req.method === 'POST') {
     const mime = String(url.searchParams.get('mime') || '').split(';')[0];
     const t = MEDIA_TYPES[mime];
@@ -631,7 +742,7 @@ wss.on('connection', (ws, req) => {
   uiSockets.add(ws);
   lastUi = Date.now();
   ws.send(JSON.stringify({
-    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady, settings, tones: TONES_UI,
+    type: 'welcome', id: me.id, version: VERSION, recDir, update: updateReady, settings, tones: TONES_UI, pic: me.pic,
     addresses: lanAddresses().map((a) => a.address), port: PORT,
   }));
   ws.send(JSON.stringify({ type: 'peers', peers: peerList() }));
@@ -656,6 +767,9 @@ wss.on('connection', (ws, req) => {
       }
       case 'chat':
         sendChat(m.text, m.att);
+        break;
+      case 'chatClear':
+        clearChat();
         break;
       case 'saveSettings': {
         const before = JSON.stringify(settings.ai);

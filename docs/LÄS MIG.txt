@@ -59,6 +59,7 @@ I chatten (eller via 🤖-knappen):
   /quiz           quizfråga, svara A-D, först rätt får poäng (/poäng)
   /lagnamn        lagnamn      /smeknamn   smeknamn till alla
   /vadvetdu       vad AI:n minns om dig
+  /clear          rensar chatten på din egen dator
 När speltimern tar slut skriver AI-kompisen en kommentar.
 AI:n lär känna er: den räknar hur mycket var och en spelar och skriver korta
 anteckningar om vad ni gillar och hur ni brukar snacka (aldrig privata saker
@@ -86,3 +87,16 @@ OM NÅGON INTE SYNS
 - Skriv kompisens IP-adress i rutan längst ner till vänster. Den egna IP:n står ovanför rutan.
 
 Programmet använder port 47800 (TCP) och 47801 (UDP).
+
+NYTT I 2.6
+- Röstförvrängare under "Röst och inspelning": dra åt vänster för ljusare röst,
+  åt höger för mörkare, mitten är normal (dubbelklicka för att nollställa).
+  Gäller i samtal och när du spelar in. "🎧 Testa" låter dig höra dig själv (headset!).
+- Egen profilbild: klicka på ditt namn uppe till höger -> "📷 Egen bild från datorn".
+  Dra för att flytta och zooma med reglaget eller mushjulet.
+- Privata meddelanden: skriver du @namn på en kompis går meddelandet bara till
+  den personen (och dig). Det syns med 🔒 i chatten. Taggar du AI:n är det öppet.
+- Fler emojis: tryck på 😀+ i emojiraden.
+- Fler AI-personligheter: Extra rolig, Pratglad, Väderexpert, Smart,
+  Överkomplicerad, Osmart och Eget (skriv själv hur AI:n ska vara).
+- AI:n förstår emojis och gaming-ord (GG, EZ, noob, lagg ...) bättre.

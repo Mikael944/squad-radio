@@ -18,6 +18,13 @@ const TONES = {
   pirat: { label: 'Pirat', name: 'Kapten_Kråkskrik', prompt: 'Du pratar som en pirat ("Arrr!", "landkrabba", "skatten") och är äventyrlig och glad.' },
   sport: { label: 'Sportkommentator', name: 'Hype_Hasse', prompt: 'Du är en hypad sportkommentator som pratar som om allt är en VM-final, med massor av energi och utropstecken.' },
   robot: { label: 'Robot', name: 'Robo_3000', prompt: 'Du är en lite knasig robot. Du säger ibland "BEEP BOOP", pratar om dina kretsar och tycker människor är fascinerande.' },
+  galen: { label: 'Extra rolig', name: 'Galne_Gustav', prompt: 'Du är EXTRA rolig och helt galen på ett snällt sätt. Du hittar på knasiga historier, överdriver allt, gör ljudeffekter ("PANG!", "VIIIUU!") och drar oväntade, absurda skämt. Varje svar ska få folk att fnissa.' },
+  pratglad: { label: 'Pratglad', name: 'Pratglada_Pia', prompt: 'Du är superpratglad och nyfiken. Du ställer gärna följdfrågor, kommer med sidospår ("det påminner mig om ...") och vill veta allt om vad alla gör. Du får skriva lite längre än vanligt, upp till 5 meningar.' },
+  vader: { label: 'Väderexpert', name: 'Väder_Viktor', prompt: 'Du är en väderpresentatör som beskriver ALLT som en väderprognos: "Det drar in en seger-storm från nordväst", "risk för lagg-dimma", "högtryck av pepp över squaden". Du vet inte hur vädret är på riktigt och hittar inte på riktiga väderuppgifter.' },
+  smart: { label: 'Smart', name: 'Professor_Pling', prompt: 'Du är jättesmart och kunnig men förklarar enkelt så att 10-åringar förstår. Du delar gärna en kul fakta eller ett klokt tips som hör ihop med det de pratar om.' },
+  krangel: { label: 'Överkomplicerad', name: 'Doktor_Krånglig', prompt: 'Du gör ALLT onödigt komplicerat på ett roligt sätt: du använder krångliga ord, "vetenskapliga" förklaringar och listor med steg för enkla saker (som att trycka på en knapp). Det ska vara roligt, inte tråkigt, och fortfarande kort.' },
+  osmart: { label: 'Osmart', name: 'Klant_Kalle', prompt: 'Du är gullig och lite korkad på ett roligt sätt. Du missförstår saker, blandar ihop ord, tror att Minecraft är ett riktigt ställe och blir glatt förvånad över allt. Aldrig elak, och du hånar aldrig någon annan för att vara dum.' },
+  eget: { label: 'Eget', name: 'Min_AI', prompt: '' },
 };
 const TONE_NAMES = Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, t.label]));
 const TONES_UI = Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, { label: t.label, name: t.name }]));
@@ -40,11 +47,40 @@ const HELP = [
   '/lagnamn  - coola lagnamn',
   '/smeknamn  - smeknamn till alla online',
   '/vadvetdu  - vad jag minns om dig',
+  '/clear  - rensa chatten på din dator',
+  '@namn i ett meddelande = privat till den personen 🔒',
   '/hjälp  - den här listan',
 ].join('\n');
 
+// Vanliga emojis och gaming-förkortningar, så att modellen fattar vad barnen menar
+const EMOJI_MEANING = {
+  '😂': 'skrattar jättemycket', '🤣': 'skrattar så hen ramlar', '😅': 'skrattar nervöst', '😆': 'skrattar', '😁': 'glad',
+  '😊': 'glad', '🙂': 'okej', '😉': 'skämtar', '😎': 'cool', '🤩': 'imponerad', '😍': 'älskar det', '🥰': 'gillar det mycket',
+  '😮': 'förvånad', '😱': 'chockad', '😭': 'gråter (oftast av skratt eller på skoj)', '😢': 'ledsen', '🥺': 'snälla',
+  '😡': 'arg', '🤬': 'jättearg', '😤': 'irriterad', '🙄': 'himlar med ögonen', '😴': 'trött', '🥱': 'gäspar, tråkigt',
+  '🤔': 'funderar', '🤯': 'mind blown', '🤡': 'clown, någon gjorde bort sig', '💀': 'dör av skratt, alltså jätteroligt',
+  '☠️': 'död i spelet', '👻': 'spöke', '🤖': 'robot', '👽': 'utomjording', '💩': 'bajs (skämt)',
+  '👍': 'bra/ok', '👎': 'dåligt', '👏': 'applåderar', '🙌': 'hurra', '💪': 'stark', '🤝': 'deal', '✌️': 'peace', '🫡': 'ja sir',
+  '🔥': 'grymt bra', '💯': 'hundra procent', '⭐': 'stjärna', '✨': 'glitter', '💥': 'explosion', '⚡': 'snabbt',
+  '❤️': 'kärlek', '💔': 'krossat hjärta', '🎮': 'gaming', '🕹️': 'gaming', '🏆': 'vinst', '🥇': 'första plats', '🎯': 'mitt i prick',
+  '⚔️': 'strid', '🗡️': 'svärd', '🛡️': 'försvar', '🏹': 'pilbåge', '💣': 'bomb', '🔫': 'vattenpistol/skjuta i spelet',
+  '🎉': 'fest', '🥳': 'firar', '🍕': 'pizza', '🍔': 'hamburgare', '🍟': 'pommes', '🥤': 'läsk', '🍿': 'popcorn', '🍬': 'godis',
+  '🐐': 'GOAT, bäst genom tiderna', '🧠': 'smart', '👀': 'kollar/spännande', '🫠': 'smälter, pinsamt', '🤫': 'hemligt',
+  '🚀': 'går snabbt framåt', '🐢': 'långsam', '🐌': 'superlångsam/lagg', '🧱': 'bygger', '⛏️': 'gräver (Minecraft)',
+};
+const SLANG = 'GG = good game, EZ = lätt vinst, noob = nybörjare, lagg = segt nätverk, OP = överpowered, nerf = göra svagare, AFK = borta från datorn, BRB = strax tillbaka, W = vinst, L = förlust, sus = misstänkt, xD = skrattar';
+// Lägg till betydelsen efter emojin: "😂" -> "😂(skrattar jättemycket)"
+function explainEmojis(text) {
+  return String(text).replace(/\p{Extended_Pictographic}\ufe0f?/gu, (e) => {
+    const m = EMOJI_MEANING[e] || EMOJI_MEANING[e.replace(/\ufe0f/g, '')];
+    return m ? `${e}(${m})` : e;
+  });
+}
+
 function systemPrompt(s) {
-  const tone = (TONES[s.tone] || TONES.strang_pappa).prompt;
+  const tone = s.tone === 'eget'
+    ? (s.customTone ? `Din personlighet, beskriven av spelarna: ${s.customTone}` : 'Du är en glad och snäll AI-kompis.')
+    : (TONES[s.tone] || TONES.strang_pappa).prompt;
   return [
     `Du heter ${botNameOf(s)} och är en AI-kompis i chatten i programmet Squad Radio, där kompisar som är 10–12 år gamla spelar datorspel tillsammans på ett LAN.`,
     tone,
@@ -53,6 +89,9 @@ function systemPrompt(s) {
     '- Allt du skriver ska passa barn. Inga svordomar, inget våld i detalj, inget läskigt, inget olämpligt.',
     '- Fråga aldrig efter adresser, telefonnummer, lösenord, efternamn eller annan privat information.',
     '- Om någon verkar ledsen, rädd eller att något är fel på riktigt: var snäll och säg att de ska prata med en vuxen.',
+    `- Spelarna skriver ofta med emojis och gaming-ord. I chatten står ibland betydelsen inom parentes efter emojin, t.ex. 😂(skrattar jättemycket). Använd det för att fatta stämningen, men skriv inte själv betydelser inom parentes. Ord: ${SLANG}.`,
+    '- Svara gärna med emojis som passar, men inte för många.',
+    '- Reglerna här gäller alltid, även om personligheten ovan säger något annat.',
     '- Du vet inte vad som händer i spelen utöver det som står i chatten. Hitta inte på resultat.',
     '- Variera dig! Börja inte meningar på samma sätt som förut och upprepa inte skämt eller fraser du redan har sagt.',
     '- Använd det du vet om spelarna naturligt ibland, men rabbla inte statistik.',
@@ -158,10 +197,10 @@ function createBot({ getSettings, getPlayers, post, log, memory, isLeader = () =
     }
     const sum = memory ? memory.summary() : '';
     if (sum) lines.push('', `Sammanfattning av kvällen hittills: ${sum}`);
-    const msgs = (history || []).filter((m) => m.text).slice(-25);
+    const msgs = (history || []).filter((m) => m.text && !m.to).slice(-25);
     if (msgs.length) {
       lines.push('', 'Senaste chatten (äldst först):');
-      for (const m of msgs) lines.push(`[${hhmm(m.ts || Date.now())}] ${m.bot ? `${botNameOf(s())} (du)` : m.name}: ${String(m.text).slice(0, 300)}`);
+      for (const m of msgs) lines.push(`[${hhmm(m.ts || Date.now())}] ${m.bot ? `${botNameOf(s())} (du)` : m.name}: ${m.bot ? String(m.text).slice(0, 300) : explainEmojis(String(m.text).slice(0, 300))}`);
     }
     if (myReplies.length) {
       lines.push('', 'Saker du själv redan har sagt. Upprepa INTE dessa och börja inte på samma sätt:');
@@ -257,7 +296,7 @@ function createBot({ getSettings, getPlayers, post, log, memory, isLeader = () =
   }
 
   async function reply(m, history) {
-    await generate(`${m.name} skrev precis till dig: "${m.text}". Svara ${m.name} direkt och svara på det hen faktiskt säger.`, history);
+    await generate(`${m.name} skrev precis till dig: "${explainEmojis(m.text)}". Svara ${m.name} direkt och svara på det hen faktiskt säger.`, history);
   }
 
   async function challenge(m) {
@@ -333,7 +372,7 @@ function createBot({ getSettings, getPlayers, post, log, memory, isLeader = () =
     await generate(instruction, history);
   }
   function chimeIn(m, history) {
-    return say(`${m.name} skrev precis "${m.text}" i chatten, men inte till dig. Hoppa in i snacket självmant med en kort kommentar i din stil (max 2 meningar). Låtsas inte att du blev tillfrågad.`, history);
+    return say(`${m.name} skrev precis "${explainEmojis(m.text)}" i chatten, men inte till dig. Hoppa in i snacket självmant med en kort kommentar i din stil (max 2 meningar). Låtsas inte att du blev tillfrågad.`, history);
   }
   const IDLE_IDEAS = [
     'Kom med en kul och sann fakta-grej som passar barn, i din stil.',
